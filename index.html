@@ -3,21 +3,31 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>AWS Cost Calculator for Startups | Free Tier & Growth Projections</title>
-    <meta name="description" content="Calculate your AWS costs with precision. Free tier analysis, growth projections, and optimization recommendations for startups.">
+    <title>AWS Cost Calculator for Startups | Free Tier &amp; Growth Projections</title>
+    <meta name="description" content="Estimate your monthly AWS costs. Free tier analysis, growth projections, and optimization recommendations for startups.">
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230a0e1a'/%3E%3Cpath d='M7 22l6-8 5 5 7-10' fill='none' stroke='%2300e5ff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
     <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
     <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
-    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone@7/babel.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=IBM+Plex+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-    <!-- Vercel Web Analytics -->
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&amp;family=IBM+Plex+Sans:wght@300;400;500;600;700&amp;display=swap" rel="stylesheet">
+    <!-- Vercel Web Analytics (only requested when the page is served over HTTP from a real host,
+         so opening the file locally does not log a failed script request) -->
     <script>
         window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
+        (function () {
+            var host = window.location.hostname;
+            var isLocal = host === '' || host === 'localhost' || host === '127.0.0.1' || host === '[::1]';
+            if (/^https?:$/.test(window.location.protocol) && !isLocal) {
+                var s = document.createElement('script');
+                s.defer = true;
+                s.src = '/_vercel/insights/script.js';
+                document.head.appendChild(s);
+            }
+        })();
     </script>
-    <script defer src="/_vercel/insights/script.js"></script>
     <style>
         * {
             margin: 0;
@@ -270,6 +280,19 @@
             transform: translateY(-3px);
         }
 
+        /* Keyboard focus indicators */
+        .workload-option:focus-visible,
+        .tab:focus-visible,
+        .btn:focus-visible,
+        a:focus-visible {
+            outline: 2px solid var(--accent-cyan);
+            outline-offset: 2px;
+        }
+
+        .switch input:focus-visible + .slider {
+            box-shadow: 0 0 0 3px rgba(0, 229, 255, 0.4);
+        }
+
         .workload-option.active {
             background: linear-gradient(135deg, rgba(0, 229, 255, 0.1) 0%, rgba(33, 150, 243, 0.1) 100%);
             border-color: var(--accent-cyan);
@@ -435,6 +458,7 @@
         /* Tabs */
         .tabs {
             display: flex;
+            flex-wrap: wrap;
             gap: 0.5rem;
             margin-bottom: 1.5rem;
             border-bottom: 2px solid var(--border-color);
@@ -595,8 +619,12 @@
                 font-size: 2rem;
             }
 
-            .grid-2, .grid-3 {
+            .grid-2, .grid-3, .scenario-grid {
                 grid-template-columns: 1fr;
+            }
+
+            .tab {
+                padding: 0.6rem 0.9rem;
             }
 
             .cost-total .cost-value {
@@ -747,27 +775,46 @@
 </head>
 <body>
     <div class="bg-pattern"></div>
-    <div id="root"></div>
+    <div id="root">
+        <p style="text-align: center; padding: 3rem 1.5rem; color: #8b95a8;">
+            Loading the calculator. This page needs JavaScript and network access to its script libraries (React, Babel).
+        </p>
+    </div>
+    <noscript>
+        <p style="text-align: center; padding: 0 1.5rem 3rem; color: #8b95a8;">JavaScript is turned off, so the calculator cannot run.</p>
+    </noscript>
 
     <script type="text/babel">
-        const { useState, useEffect, useRef } = React;
+        const { useState } = React;
 
         // ==========================================
         // AWS PRICING DATA
-        // Last Updated: January 2025
+        // Last Verified: December 2025 (see PRICING_META below)
         // Region: US East (N. Virginia)
         // ==========================================
         // To update pricing:
         // 1. Visit https://aws.amazon.com/pricing/
         // 2. Update values below for your target region
-        // 3. Update "PRICING DATA LAST UPDATED" in footer
+        // 3. Update PRICING_META (it feeds the header, the Pricing Sources tab,
+        //    the footer and the PDF export)
         // 4. Test calculations thoroughly
         // ==========================================
 
+        // Single source for the region and date shown on the page
+        const PRICING_META = {
+            region: 'US East (N. Virginia)',
+            lastVerified: 'December 2025',
+        };
+
+        // Average hours in a month (8,760 / 12). Every hourly rate below uses this.
+        const HOURS_PER_MONTH = 730;
+
         // AWS Pricing Data (Simplified but realistic for startups)
+        // Units are given per key. Keys marked "reference only" are not used in the estimate.
         const PRICING = {
-            // Compute (per month estimates)
+            // Compute
             ec2: {
+                // USD per instance per month (On-Demand, rounded)
                 t3_micro: 7.5,
                 t3_small: 15,
                 t3_medium: 30,
@@ -775,83 +822,111 @@
                 t3_xlarge: 120,
             },
             lambda: {
-                perMillionRequests: 0.20,
-                perGBSecond: 0.0000166667,
+                perMillionRequests: 0.20, // USD per 1,000,000 requests
+                perGBSecond: 0.0000166667, // USD per GB-second
             },
             fargate: {
-                vCPU_hour: 0.04048,
-                GB_hour: 0.004445,
+                vCPU_hour: 0.04048, // USD per vCPU per hour
+                GB_hour: 0.004445, // USD per GB of memory per hour
             },
             // Storage
             s3: {
-                standard_GB: 0.023,
-                ia_GB: 0.0125,
-                requests_per_1000: 0.005,
+                standard_GB: 0.023, // USD per GB per month
+                ia_GB: 0.0125, // reference only
+                requests_per_1000: 0.005, // reference only
             },
             ebs: {
-                gp3_GB: 0.08,
-                gp2_GB: 0.10,
+                gp3_GB: 0.08, // reference only
+                gp2_GB: 0.10, // reference only
             },
             // Database
             rds: {
+                // USD per instance per month (Single-AZ, rounded)
                 t3_micro: 15,
                 t3_small: 30,
                 t3_medium: 60,
                 t3_large: 120,
             },
             dynamodb: {
-                write_per_million: 1.25,
-                read_per_million: 0.25,
-                storage_GB: 0.25,
+                write_per_million: 1.25, // USD per 1,000,000 on-demand write requests
+                read_per_million: 0.25, // USD per 1,000,000 on-demand read requests
+                storage_GB: 0.25, // USD per GB per month
             },
             elasticache: {
-                t3_micro: 12,
+                // USD per node per month (rounded)
+                t3_micro: 12, // reference only
                 t3_small: 24,
-                t3_medium: 48,
+                t3_medium: 48, // reference only
             },
             // Networking
             cloudfront: {
-                data_transfer_GB: 0.085,
-                requests_per_10000: 0.0075,
+                data_transfer_GB: 0.085, // USD per GB out to the internet
+                requests_per_10000: 0.0075, // reference only
+            },
+            data_transfer: {
+                out_GB: 0.09, // USD per GB out to the internet without CloudFront
             },
             route53: {
-                hosted_zone: 0.50,
-                queries_per_million: 0.40,
+                hosted_zone: 0.50, // reference only
+                queries_per_million: 0.40, // reference only
             },
             alb: {
-                hourly: 16.2,
-                lcu_hour: 5.84,
+                hourly: 0.0225, // USD per load balancer per hour
+                lcu_hour: 0.008, // USD per LCU per hour
             },
             // Other
             ses: {
-                per_1000_emails: 0.10,
+                per_1000_emails: 0.10, // USD per 1,000 emails
             },
             sns: {
-                per_million: 0.50,
+                per_million: 0.50, // reference only
             },
             sqs: {
-                per_million_requests: 0.40,
+                per_million_requests: 0.40, // reference only
             },
             cloudwatch: {
-                per_metric: 0.30,
-                per_GB_ingested: 0.50,
+                per_metric: 0.30, // reference only
+                per_GB_ingested: 0.50, // reference only
+            },
+            monitoring: {
+                // Flat monthly allowance for CloudWatch usage (an assumption, not an AWS list price)
+                basic: 5,
+                enhanced: 30,
             },
         };
 
-        // Free Tier Limits (12 months)
+        // Free Tier Limits (per month)
         const FREE_TIER = {
             ec2_hours: 750, // t2.micro/t3.micro hours per month
             lambda_requests: 1000000, // per month
             lambda_compute: 400000, // GB-seconds per month
             s3_storage: 5, // GB
-            s3_requests: 20000, // GET requests
-            rds_hours: 750, // db.t2.micro hours
-            dynamodb_writes: 25, // GB storage + 25 WCU + 25 RCU
-            cloudfront_data: 1000, // GB per year (not month)
-            ses_emails: 62000, // per month (via EC2)
-            cloudwatch_metrics: 10, // custom metrics
-            sns_requests: 1000000, // per month
-            sqs_requests: 1000000, // per month
+            s3_requests: 20000, // GET requests (not applied)
+            rds_hours: 750, // db.t3.micro hours per month
+            dynamodb_storage: 25, // GB (the 25 WCU / 25 RCU allowance covers provisioned capacity only, so it is not applied to on-demand requests)
+            cloudfront_data: 1000, // GB per month (1 TB)
+            ses_emails: 62000, // per month (via EC2) (not applied)
+            cloudwatch_metrics: 10, // custom metrics (not applied)
+            sns_requests: 1000000, // per month (not applied)
+            sqs_requests: 1000000, // per month (not applied)
+        };
+
+        // Modeling assumptions used by the calculation engine
+        const ASSUMPTIONS = {
+            lambda_avg_duration_s: 0.1, // 100ms average invocation
+            lambda_memory_gb: 0.128, // 128MB functions
+            fargate_vcpu: 0.25, // per task
+            fargate_memory_gb: 0.5, // per task
+            dynamodb_writes_per_user: 10, // per month
+            dynamodb_reads_per_user: 50, // per month
+            dynamodb_storage_share: 0.1, // 10% of the storage figure is also held in DynamoDB
+            alb_avg_lcu: 0.5, // one load balancer at half an LCU on average
+            emails_per_user: 0.5, // per month
+            growth_per_quarter: 1.5, // 50% user growth per quarter
+            scaling_exponent: 0.85, // cost grows with users^0.85 (economies of scale)
+            reserved_1yr_discount: 0.30,
+            reserved_3yr_discount: 0.45,
+            spot_discount: 0.60,
         };
 
         // Workload Profiles with smart defaults
@@ -947,333 +1022,599 @@
             },
         };
 
-        // Main Calculator Component
-        function AWSCostCalculator() {
-            const [activeTab, setActiveTab] = useState('calculator');
-            const [workloadType, setWorkloadType] = useState('web_app');
-            const [showFreeTier, setShowFreeTier] = useState(true);
-            const [awsActivateCredits, setAwsActivateCredits] = useState(5000);
-            
-            // Configuration state
-            const [config, setConfig] = useState({
-                monthly_users: 10000,
-                compute_type: 'ec2',
-                compute_size: 't3_small',
-                instances: 2,
-                database_type: 'rds',
-                database_size: 't3_small',
-                storage_gb: 50,
-                traffic_gb: 100,
-                lambda_requests: 0,
-                cdn_enabled: true,
-                cache_enabled: false,
-                monitoring_enhanced: false,
+        // Configuration every workload profile starts from
+        const DEFAULT_CONFIG = {
+            monthly_users: 10000,
+            compute_type: 'ec2',
+            compute_size: 't3_small',
+            instances: 2,
+            database_type: 'rds',
+            database_size: 't3_small',
+            storage_gb: 50,
+            traffic_gb: 100,
+            lambda_requests: 0,
+            cdn_enabled: true,
+            cache_enabled: false,
+            monitoring_enhanced: false,
+        };
+
+        const COMPUTE_TYPES = ['ec2', 'lambda', 'fargate'];
+        const DATABASE_TYPES = ['rds', 'dynamodb'];
+        const ACTIVATE_CREDIT_OPTIONS = [0, 1000, 5000, 25000, 100000];
+
+        // Accepted range for each numeric input
+        const NUMBER_LIMITS = {
+            monthly_users: { min: 0, max: 1000000000 },
+            instances: { min: 1, max: 1000 },
+            lambda_requests: { min: 0, max: 1000000000000 },
+            storage_gb: { min: 0, max: 1000000000 },
+            traffic_gb: { min: 0, max: 1000000000 },
+        };
+
+        // ==========================================
+        // CALCULATION ENGINE (pure functions, no UI state)
+        // ==========================================
+
+        // Whole number inside the allowed range. Empty, negative or non-numeric input falls back to the minimum.
+        const clampInteger = (value, min, max) => {
+            const n = typeof value === 'number' ? value : parseFloat(value);
+            if (!Number.isFinite(n)) return min;
+            return Math.min(max, Math.max(min, Math.floor(n)));
+        };
+
+        // Returns a configuration that is safe to calculate with
+        const sanitizeConfig = (config) => {
+            const clean = { ...DEFAULT_CONFIG, ...config };
+            Object.keys(NUMBER_LIMITS).forEach((key) => {
+                clean[key] = clampInteger(clean[key], NUMBER_LIMITS[key].min, NUMBER_LIMITS[key].max);
+            });
+            if (!COMPUTE_TYPES.includes(clean.compute_type)) clean.compute_type = DEFAULT_CONFIG.compute_type;
+            if (!DATABASE_TYPES.includes(clean.database_type)) clean.database_type = DEFAULT_CONFIG.database_type;
+            if (!(clean.compute_size in PRICING.ec2)) clean.compute_size = DEFAULT_CONFIG.compute_size;
+            if (!(clean.database_size in PRICING.rds)) clean.database_size = DEFAULT_CONFIG.database_size;
+            clean.cdn_enabled = Boolean(clean.cdn_enabled);
+            clean.cache_enabled = Boolean(clean.cache_enabled);
+            clean.monitoring_enhanced = Boolean(clean.monitoring_enhanced);
+            return clean;
+        };
+
+        // Money is rounded to whole cents once, so every total equals the sum of the rows shown
+        const toCents = (value) => Math.round(parseFloat((value * 100).toPrecision(12)));
+
+        // Currency formatting: $1,234.50
+        const formatUSD = (value) => {
+            const n = Number.isFinite(value) ? value : 0;
+            const text = Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            return (n < 0 ? '-$' : '$') + text;
+        };
+
+        const formatCount = (value) => (Number.isFinite(value) ? value : 0).toLocaleString('en-US');
+
+        // Calculate costs
+        // Returns, per category, the list price (gross), the free tier saving and the net cost.
+        // costs.compute, costs.database and so on are net figures; total = totalWithoutFreeTier - free_tier_savings.
+        const calculateCosts = (rawConfig, showFreeTier) => {
+            const config = sanitizeConfig(rawConfig);
+            const gross = { compute: 0, database: 0, storage: 0, networking: 0, other: 0 };
+            const saved = { compute: 0, database: 0, storage: 0, networking: 0, other: 0 };
+
+            // Compute costs
+            if (config.compute_type === 'ec2') {
+                const monthlyCost = PRICING.ec2[config.compute_size];
+                gross.compute = monthlyCost * config.instances;
+
+                // Free tier: 750 t3.micro hours per month, which covers one instance running all month
+                if (showFreeTier && config.compute_size === 't3_micro') {
+                    const freeHours = Math.min(FREE_TIER.ec2_hours, config.instances * HOURS_PER_MONTH);
+                    saved.compute = monthlyCost * (freeHours / HOURS_PER_MONTH);
+                }
+            } else if (config.compute_type === 'lambda') {
+                const requests = config.lambda_requests;
+                const requestCost = (requests / 1000000) * PRICING.lambda.perMillionRequests;
+                const computeSeconds = requests * ASSUMPTIONS.lambda_avg_duration_s;
+                const gbSeconds = computeSeconds * ASSUMPTIONS.lambda_memory_gb;
+                const computeCost = gbSeconds * PRICING.lambda.perGBSecond;
+                gross.compute = requestCost + computeCost;
+
+                if (showFreeTier) {
+                    const freeRequests = Math.min(requests, FREE_TIER.lambda_requests);
+                    const freeGbSeconds = Math.min(gbSeconds, FREE_TIER.lambda_compute);
+                    saved.compute = (freeRequests / 1000000) * PRICING.lambda.perMillionRequests
+                        + freeGbSeconds * PRICING.lambda.perGBSecond;
+                }
+            } else if (config.compute_type === 'fargate') {
+                // Simplified: 0.25 vCPU, 0.5 GB per task, running all month
+                const taskCost = (ASSUMPTIONS.fargate_vcpu * PRICING.fargate.vCPU_hour
+                    + ASSUMPTIONS.fargate_memory_gb * PRICING.fargate.GB_hour) * HOURS_PER_MONTH;
+                gross.compute = taskCost * config.instances;
+            }
+
+            // Database costs
+            if (config.database_type === 'rds') {
+                const monthlyCost = PRICING.rds[config.database_size];
+                gross.database = monthlyCost;
+
+                // Free tier: 750 db.t3.micro hours per month, which covers the single instance
+                if (showFreeTier && config.database_size === 't3_micro') {
+                    const freeHours = Math.min(FREE_TIER.rds_hours, HOURS_PER_MONTH);
+                    saved.database = monthlyCost * (freeHours / HOURS_PER_MONTH);
+                }
+            } else if (config.database_type === 'dynamodb') {
+                // Simplified on-demand calculation
+                const writesPerMonth = config.monthly_users * ASSUMPTIONS.dynamodb_writes_per_user;
+                const readsPerMonth = config.monthly_users * ASSUMPTIONS.dynamodb_reads_per_user;
+                const tableStorageGb = config.storage_gb * ASSUMPTIONS.dynamodb_storage_share;
+                gross.database = (writesPerMonth / 1000000) * PRICING.dynamodb.write_per_million
+                    + (readsPerMonth / 1000000) * PRICING.dynamodb.read_per_million
+                    + tableStorageGb * PRICING.dynamodb.storage_GB;
+
+                // Free tier: first 25 GB of table storage
+                if (showFreeTier) {
+                    saved.database = Math.min(tableStorageGb, FREE_TIER.dynamodb_storage) * PRICING.dynamodb.storage_GB;
+                }
+            }
+
+            // Storage costs (free tier: first 5 GB of S3 Standard)
+            gross.storage = config.storage_gb * PRICING.s3.standard_GB;
+            if (showFreeTier) {
+                saved.storage = Math.min(config.storage_gb, FREE_TIER.s3_storage) * PRICING.s3.standard_GB;
+            }
+
+            // Networking costs
+            if (config.cdn_enabled) {
+                gross.networking = config.traffic_gb * PRICING.cloudfront.data_transfer_GB;
+                if (showFreeTier) {
+                    const freeGB = Math.min(config.traffic_gb, FREE_TIER.cloudfront_data);
+                    saved.networking = freeGB * PRICING.cloudfront.data_transfer_GB;
+                }
+            } else {
+                gross.networking = config.traffic_gb * PRICING.data_transfer.out_GB; // Standard data transfer
+            }
+
+            // Load balancer (one Application Load Balancer, always on)
+            gross.networking += (PRICING.alb.hourly + PRICING.alb.lcu_hour * ASSUMPTIONS.alb_avg_lcu) * HOURS_PER_MONTH;
+
+            // Other services
+            if (config.cache_enabled) {
+                gross.other += PRICING.elasticache.t3_small;
+            }
+
+            // Monitoring
+            gross.other += config.monitoring_enhanced ? PRICING.monitoring.enhanced : PRICING.monitoring.basic;
+
+            // Email/notifications
+            const emails = config.monthly_users * ASSUMPTIONS.emails_per_user;
+            gross.other += (emails / 1000) * PRICING.ses.per_1000_emails;
+
+            // Round each category to cents, then build every total from the rounded rows
+            const result = { gross: {}, free_tier: {} };
+            let totalCents = 0;
+            let grossCents = 0;
+            let savedCents = 0;
+            Object.keys(gross).forEach((key) => {
+                const g = toCents(gross[key]);
+                const s = Math.min(g, Math.max(0, toCents(saved[key]))); // a saving can never exceed the cost it offsets
+                result.gross[key] = g / 100;
+                result.free_tier[key] = s / 100;
+                result[key] = (g - s) / 100;
+                grossCents += g;
+                savedCents += s;
+                totalCents += g - s;
             });
 
-            // Apply workload profile
-            useEffect(() => {
-                const profile = WORKLOAD_PROFILES[workloadType];
+            result.free_tier_savings = savedCents / 100;
+            result.total = totalCents / 100;
+            result.totalWithoutFreeTier = grossCents / 100;
+            result.annual = (totalCents * 12) / 100;
+            return result;
+        };
+
+        // Calculate growth projections
+        // Users grow 50% per quarter. Cost before the free tier follows a power law of that growth
+        // (exponent 0.85), so cost per user falls as the user base grows. The free tier is a fixed
+        // allowance, so today's saving is subtracted unscaled.
+        const calculateGrowthProjections = (rawConfig, costs, showFreeTier) => {
+            const config = sanitizeConfig(rawConfig);
+            const projections = [];
+
+            for (let month of [1, 6, 12]) {
+                const multiplier = Math.pow(ASSUMPTIONS.growth_per_quarter, month / 3);
+                const projectedUsers = config.monthly_users * multiplier;
+                const scaledCents = toCents(costs.totalWithoutFreeTier * Math.pow(multiplier, ASSUMPTIONS.scaling_exponent));
+                const savingsCents = showFreeTier ? Math.min(toCents(costs.free_tier_savings), scaledCents) : 0;
+
+                projections.push({
+                    month,
+                    users: Math.round(projectedUsers),
+                    cost: (scaledCents - savingsCents) / 100,
+                    annualized: ((scaledCents - savingsCents) * 12) / 100,
+                    savings: savingsCents / 100,
+                });
+            }
+
+            return projections;
+        };
+
+        // Calculate scenario comparisons
+        // Reserved pricing applies to EC2 and RDS instances. Spot applies to EC2 only.
+        // Everything else (serverless, storage, data transfer, other services) costs the same in every scenario.
+        const calculateScenarios = (rawConfig, costs) => {
+            const config = sanitizeConfig(rawConfig);
+            const base = costs.total;
+            const ec2Cost = config.compute_type === 'ec2' ? costs.compute : 0;
+            const rdsCost = config.database_type === 'rds' ? costs.database : 0;
+
+            const build = (name, eligible, discount, details) => {
+                const savingsCents = toCents(eligible * discount);
+                return {
+                    name,
+                    price: (toCents(base) - savingsCents) / 100,
+                    savings: savingsCents / 100,
+                    ...details,
+                };
+            };
+
+            return {
+                onDemand: build('On-Demand', 0, 0, {
+                    description: 'Pay-as-you-go pricing. No commitments, maximum flexibility.',
+                    appliesTo: 'All services',
+                    commitment: 'None',
+                    flexibility: 'High',
+                }),
+                reserved1yr: build('1-Year Reserved', ec2Cost + rdsCost, ASSUMPTIONS.reserved_1yr_discount, {
+                    description: 'Save ~30% on instance costs with 1-year commitment. Good for predictable workloads.',
+                    appliesTo: 'EC2 and RDS instances',
+                    commitment: '1 year',
+                    flexibility: 'Medium',
+                }),
+                reserved3yr: build('3-Year Reserved', ec2Cost + rdsCost, ASSUMPTIONS.reserved_3yr_discount, {
+                    description: 'Save ~45% on instance costs with 3-year commitment. Best for stable, long-term workloads.',
+                    appliesTo: 'EC2 and RDS instances',
+                    commitment: '3 years',
+                    flexibility: 'Low',
+                }),
+                spot: build('Spot Instances', ec2Cost, ASSUMPTIONS.spot_discount, {
+                    description: 'Save up to 60% on EC2 compute but instances can be interrupted. Use for fault-tolerant workloads.',
+                    appliesTo: 'EC2 instances',
+                    commitment: 'None',
+                    flexibility: 'Variable',
+                }),
+            };
+        };
+
+        // Generate optimization tips
+        const generateTips = (rawConfig, costs, scenarios, showFreeTier, awsActivateCredits) => {
+            const config = sanitizeConfig(rawConfig);
+            const tips = [];
+
+            // Cost-based tips
+            if (costs.total > 500 && scenarios.reserved1yr.savings > 0) {
+                tips.push({
+                    type: 'warning',
+                    title: 'Consider Reserved Instances',
+                    message: `You could save ${formatUSD(scenarios.reserved1yr.savings)}/month (~30% of your EC2 and RDS instance costs) with 1-year Reserved Instances for predictable workloads.`,
+                });
+            }
+
+            if (costs.compute > costs.total * 0.5) {
+                tips.push({
+                    type: 'tip',
+                    title: 'High Compute Costs',
+                    message: 'Consider serverless (Lambda) for variable workloads or auto-scaling to reduce compute costs during low-traffic periods.',
+                });
+            }
+
+            if (config.traffic_gb > 1000 && !config.cdn_enabled) {
+                tips.push({
+                    type: 'danger',
+                    title: 'Enable CloudFront CDN',
+                    message: 'Your high traffic volume would benefit significantly from CloudFront CDN. Reduce latency and data transfer costs.',
+                });
+            }
+
+            if (costs.database > 100 && config.database_type === 'rds') {
+                tips.push({
+                    type: 'tip',
+                    title: 'Database Optimization',
+                    message: 'Consider DynamoDB for predictable access patterns or implement read replicas to reduce primary DB load.',
+                });
+            }
+
+            if (!config.cache_enabled && config.monthly_users > 50000) {
+                tips.push({
+                    type: 'tip',
+                    title: 'Add Caching Layer',
+                    message: 'ElastiCache can dramatically reduce database costs and improve performance for high-traffic applications.',
+                });
+            }
+
+            // Free tier tips
+            if (showFreeTier && costs.free_tier_savings > 0) {
+                tips.push({
+                    type: 'tip',
+                    title: 'Free Tier Active',
+                    message: `You're saving ${formatUSD(costs.free_tier_savings)}/month with AWS Free Tier. This benefit lasts 12 months from signup.`,
+                });
+            }
+
+            // AWS Activate tip
+            if (awsActivateCredits > 0 && costs.annual <= awsActivateCredits) {
+                tips.push({
+                    type: 'tip',
+                    title: 'AWS Activate Program',
+                    message: `With ${formatUSD(awsActivateCredits)} in AWS Activate credits, your estimated annual cost (${formatUSD(costs.annual)}) would be fully covered!`,
+                });
+            }
+
+            return tips;
+        };
+
+        // ==========================================
+        // SHAREABLE URLS
+        // ==========================================
+
+        // Full configuration as query parameters
+        const buildShareParams = (state) => {
+            const config = sanitizeConfig(state.config);
+            return new URLSearchParams({
+                workload: state.workloadType,
+                users: config.monthly_users,
+                compute: config.compute_type,
+                size: config.compute_size,
+                instances: config.instances,
+                requests: config.lambda_requests,
+                database: config.database_type,
+                dbsize: config.database_size,
+                storage: config.storage_gb,
+                traffic: config.traffic_gb,
+                cdn: config.cdn_enabled,
+                cache: config.cache_enabled,
+                monitoring: config.monitoring_enhanced,
+                freeTier: state.showFreeTier,
+                credits: state.awsActivateCredits,
+            });
+        };
+
+        // Reads a shared configuration from a query string. Missing or invalid values keep the
+        // defaults of the selected workload profile.
+        const parseShareParams = (search) => {
+            const params = new URLSearchParams(search || '');
+            const workloadType = WORKLOAD_PROFILES[params.get('workload')] ? params.get('workload') : 'web_app';
+            const config = { ...DEFAULT_CONFIG, ...WORKLOAD_PROFILES[workloadType].defaults };
+
+            const readNumber = (name, key) => {
+                if (params.has(name) && params.get(name).trim() !== '') {
+                    config[key] = clampInteger(params.get(name), NUMBER_LIMITS[key].min, NUMBER_LIMITS[key].max);
+                }
+            };
+            const readChoice = (name, key, allowed) => {
+                if (allowed.includes(params.get(name))) config[key] = params.get(name);
+            };
+            const readFlag = (name, fallback) => {
+                if (params.get(name) === 'true') return true;
+                if (params.get(name) === 'false') return false;
+                return fallback;
+            };
+
+            readNumber('users', 'monthly_users');
+            readNumber('instances', 'instances');
+            readNumber('requests', 'lambda_requests');
+            readNumber('storage', 'storage_gb');
+            readNumber('traffic', 'traffic_gb');
+            readChoice('compute', 'compute_type', COMPUTE_TYPES);
+            readChoice('size', 'compute_size', Object.keys(PRICING.ec2));
+            readChoice('database', 'database_type', DATABASE_TYPES);
+            readChoice('dbsize', 'database_size', Object.keys(PRICING.rds));
+            config.cdn_enabled = readFlag('cdn', config.cdn_enabled);
+            config.cache_enabled = readFlag('cache', config.cache_enabled);
+            config.monitoring_enhanced = readFlag('monitoring', config.monitoring_enhanced);
+
+            const credits = parseInt(params.get('credits'), 10);
+            return {
+                workloadType,
+                config: sanitizeConfig(config),
+                showFreeTier: readFlag('freeTier', true),
+                awsActivateCredits: ACTIVATE_CREDIT_OPTIONS.includes(credits) ? credits : 5000,
+            };
+        };
+
+        // State the page starts with (defaults, or the configuration carried in the URL)
+        const INITIAL_STATE = parseShareParams(window.location.search);
+
+        // Main Calculator Component
+        function AWSCostCalculator() {
+            const [activeTab, setActiveTab] = useState(window.location.hash === '#pricing-sources' ? 'pricing' : 'calculator');
+            const [workloadType, setWorkloadType] = useState(INITIAL_STATE.workloadType);
+            const [showFreeTier, setShowFreeTier] = useState(INITIAL_STATE.showFreeTier);
+            const [awsActivateCredits, setAwsActivateCredits] = useState(INITIAL_STATE.awsActivateCredits);
+
+            // Configuration state
+            const [config, setConfig] = useState(INITIAL_STATE.config);
+
+            // Apply workload profile: every profile starts from the same defaults, so the result
+            // does not depend on which profile was selected before. The user count is kept.
+            const selectWorkload = (key) => {
+                setWorkloadType(key);
                 setConfig(prev => ({
-                    ...prev,
-                    ...profile.defaults,
+                    ...DEFAULT_CONFIG,
+                    ...WORKLOAD_PROFILES[key].defaults,
+                    monthly_users: prev.monthly_users,
                 }));
-            }, [workloadType]);
+            };
 
-            // Calculate costs
-            const calculateCosts = () => {
-                let costs = {
-                    compute: 0,
-                    database: 0,
-                    storage: 0,
-                    networking: 0,
-                    other: 0,
-                    free_tier_savings: 0,
-                };
+            // Numeric inputs: the field may be empty while typing; anything else is kept inside its range
+            const handleNumber = (key) => (e) => {
+                const raw = e.target.value;
+                const { min, max } = NUMBER_LIMITS[key];
+                setConfig(prev => ({...prev, [key]: raw === '' ? '' : clampInteger(raw, min, max)}));
+            };
 
-                // Compute costs
-                if (config.compute_type === 'ec2') {
-                    const monthlyCost = PRICING.ec2[config.compute_size] || 30;
-                    costs.compute = monthlyCost * config.instances;
-                    
-                    // Apply free tier (750 hours = ~1 t3.micro instance)
-                    if (showFreeTier && config.compute_size === 't3_micro' && config.instances === 1) {
-                        costs.free_tier_savings += monthlyCost;
-                        costs.compute = 0;
-                    }
-                } else if (config.compute_type === 'lambda') {
-                    const requests = config.lambda_requests || 0;
-                    const requestCost = (requests / 1000000) * PRICING.lambda.perMillionRequests;
-                    const computeSeconds = requests * 0.1; // Assume 100ms avg
-                    const gbSeconds = computeSeconds * 0.128; // 128MB memory
-                    const computeCost = gbSeconds * PRICING.lambda.perGBSecond;
-                    costs.compute = requestCost + computeCost;
+            // On leaving a field, an empty value becomes the minimum
+            const settleNumber = (key) => () => {
+                const { min, max } = NUMBER_LIMITS[key];
+                setConfig(prev => ({...prev, [key]: clampInteger(prev[key], min, max)}));
+            };
 
-                    if (showFreeTier) {
-                        const freeRequests = Math.min(requests, FREE_TIER.lambda_requests);
-                        const freeGbSeconds = Math.min(gbSeconds, FREE_TIER.lambda_compute);
-                        costs.free_tier_savings += (freeRequests / 1000000) * PRICING.lambda.perMillionRequests;
-                        costs.free_tier_savings += freeGbSeconds * PRICING.lambda.perGBSecond;
-                        costs.compute = Math.max(0, costs.compute - costs.free_tier_savings);
-                    }
-                } else if (config.compute_type === 'fargate') {
-                    // Simplified: 0.25 vCPU, 0.5 GB per task
-                    const hoursPerMonth = 730;
-                    const taskCost = (0.25 * PRICING.fargate.vCPU_hour + 0.5 * PRICING.fargate.GB_hour) * hoursPerMonth;
-                    costs.compute = taskCost * config.instances;
-                }
+            const cleanConfig = sanitizeConfig(config);
+            const costs = calculateCosts(config, showFreeTier);
+            const projections = calculateGrowthProjections(config, costs, showFreeTier);
+            const scenarios = calculateScenarios(config, costs);
+            const tips = generateTips(config, costs, scenarios, showFreeTier, awsActivateCredits);
 
-                // Database costs
-                if (config.database_type === 'rds') {
-                    const monthlyCost = PRICING.rds[config.database_size] || 30;
-                    costs.database = monthlyCost;
+            // Rows shown in the summary and written to the PDF and CSV exports
+            const costRows = [
+                ['Compute', costs.gross.compute],
+                ['Database', costs.gross.database],
+                ['Storage', costs.gross.storage],
+                ['Networking & CDN', costs.gross.networking],
+                ['Other Services', costs.gross.other],
+            ];
 
-                    if (showFreeTier && config.database_size === 't3_micro') {
-                        costs.free_tier_savings += monthlyCost;
-                        costs.database = 0;
-                    }
-                } else if (config.database_type === 'dynamodb') {
-                    // Simplified calculation
-                    const writesPerMonth = config.monthly_users * 10; // Assume 10 writes per user
-                    const readsPerMonth = config.monthly_users * 50; // Assume 50 reads per user
-                    costs.database = (writesPerMonth / 1000000) * PRICING.dynamodb.write_per_million;
-                    costs.database += (readsPerMonth / 1000000) * PRICING.dynamodb.read_per_million;
-                    costs.database += (config.storage_gb * 0.1) * PRICING.dynamodb.storage_GB; // 10% of storage in DynamoDB
+            const shareConfiguration = () => {
+                const params = buildShareParams({ workloadType, config, showFreeTier, awsActivateCredits });
+                const pageUrl = window.location.href.split(/[?#]/)[0];
+                const shareUrl = `${pageUrl}?${params.toString()}`;
+                const showLink = () => window.prompt('Copy this link to share your configuration:', shareUrl);
 
-                    if (showFreeTier) {
-                        costs.free_tier_savings += 25 * 0.5; // Rough estimate
-                        costs.database = Math.max(0, costs.database);
-                    }
-                }
-
-                // Storage costs
-                costs.storage = config.storage_gb * PRICING.s3.standard_GB;
-                if (showFreeTier && config.storage_gb <= FREE_TIER.s3_storage) {
-                    costs.free_tier_savings += costs.storage;
-                    costs.storage = 0;
-                }
-
-                // Networking costs
-                if (config.cdn_enabled) {
-                    costs.networking = config.traffic_gb * PRICING.cloudfront.data_transfer_GB;
-                    if (showFreeTier) {
-                        const freeGB = Math.min(config.traffic_gb, FREE_TIER.cloudfront_data / 12); // Annual to monthly
-                        costs.free_tier_savings += freeGB * PRICING.cloudfront.data_transfer_GB;
-                    }
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    navigator.clipboard.writeText(shareUrl)
+                        .then(() => alert('Share link copied to clipboard!'))
+                        .catch(showLink);
                 } else {
-                    costs.networking = config.traffic_gb * 0.09; // Standard data transfer
+                    showLink();
                 }
-
-                // Load balancer
-                costs.networking += PRICING.alb.hourly + PRICING.alb.lcu_hour * 0.5;
-
-                // Other services
-                if (config.cache_enabled) {
-                    costs.other += PRICING.elasticache.t3_small;
-                }
-
-                // Monitoring
-                costs.other += config.monitoring_enhanced ? 30 : 5;
-
-                // Email/notifications
-                const emails = config.monthly_users * 0.5; // 0.5 emails per user
-                costs.other += (emails / 1000) * PRICING.ses.per_1000_emails;
-
-                const total = costs.compute + costs.database + costs.storage + costs.networking + costs.other;
-                const totalWithoutFreeTier = total + costs.free_tier_savings;
-
-                return {
-                    ...costs,
-                    total,
-                    totalWithoutFreeTier,
-                };
             };
 
-            const costs = calculateCosts();
-
-            // Calculate growth projections
-            const calculateGrowthProjections = () => {
-                const projections = [];
-                const growthRate = 1.5; // 50% growth per period
-
-                for (let month of [1, 6, 12]) {
-                    const multiplier = Math.pow(growthRate, month / 3);
-                    const projectedUsers = config.monthly_users * multiplier;
-                    
-                    // Simple cost scaling (not perfectly linear in reality)
-                    const projectedCost = costs.total * multiplier * 0.85; // Economies of scale
-
-                    projections.push({
-                        month,
-                        users: Math.round(projectedUsers),
-                        cost: projectedCost,
-                        savings: showFreeTier && month === 1 ? costs.free_tier_savings : 0,
-                    });
+            const exportPdf = () => {
+                if (!window.jspdf || !window.jspdf.jsPDF) {
+                    alert('PDF export is unavailable because the jsPDF library did not load. Check your connection and reload the page.');
+                    return;
                 }
+                const { jsPDF } = window.jspdf;
+                const doc = new jsPDF();
 
-                return projections;
-            };
+                doc.setFontSize(20);
+                doc.text('AWS Cost Estimate', 20, 20);
 
-            const projections = calculateGrowthProjections();
+                doc.setFontSize(12);
+                doc.text(`Workload: ${WORKLOAD_PROFILES[workloadType].name}`, 20, 35);
+                doc.text(`Monthly Users: ${formatCount(cleanConfig.monthly_users)}`, 20, 45);
+                doc.text(`Compute: ${cleanConfig.compute_type.toUpperCase()}`, 20, 55);
+                doc.text(`Database: ${cleanConfig.database_type.toUpperCase()}`, 20, 65);
 
-            // Calculate scenario comparisons
-            const calculateScenarios = () => {
-                const base = costs.total;
-                
-                return {
-                    onDemand: {
-                        name: 'On-Demand',
-                        price: base,
-                        savings: 0,
-                        description: 'Pay-as-you-go pricing. No commitments, maximum flexibility.',
-                        commitment: 'None',
-                        flexibility: 'High',
-                    },
-                    reserved1yr: {
-                        name: '1-Year Reserved',
-                        price: base * 0.70,
-                        savings: base * 0.30,
-                        description: 'Save ~30% with 1-year commitment. Good for predictable workloads.',
-                        commitment: '1 year',
-                        flexibility: 'Medium',
-                    },
-                    reserved3yr: {
-                        name: '3-Year Reserved',
-                        price: base * 0.55,
-                        savings: base * 0.45,
-                        description: 'Save ~45% with 3-year commitment. Best for stable, long-term workloads.',
-                        commitment: '3 years',
-                        flexibility: 'Low',
-                    },
-                    spot: {
-                        name: 'Spot Instances',
-                        price: base * 0.40,
-                        savings: base * 0.60,
-                        description: 'Save up to 60% but instances can be interrupted. Use for fault-tolerant workloads.',
-                        commitment: 'None',
-                        flexibility: 'Variable',
-                    },
-                };
-            };
+                doc.text('Cost Breakdown:', 20, 80);
+                let y = 90;
+                costRows.forEach(([label, value]) => {
+                    doc.text(`${label}: ${formatUSD(value)}`, 30, y);
+                    y += 10;
+                });
 
-            const scenarios = calculateScenarios();
-
-            // Generate optimization tips
-            const generateTips = () => {
-                const tips = [];
-
-                // Cost-based tips
-                if (costs.total > 500) {
-                    tips.push({
-                        type: 'warning',
-                        title: 'Consider Reserved Instances',
-                        message: `You could save $${(costs.total * 0.30).toFixed(2)}/month (~30%) with 1-year Reserved Instances for predictable workloads.`,
-                    });
-                }
-
-                if (costs.compute > costs.total * 0.5) {
-                    tips.push({
-                        type: 'tip',
-                        title: 'High Compute Costs',
-                        message: 'Consider serverless (Lambda) for variable workloads or auto-scaling to reduce compute costs during low-traffic periods.',
-                    });
-                }
-
-                if (config.traffic_gb > 1000 && !config.cdn_enabled) {
-                    tips.push({
-                        type: 'danger',
-                        title: 'Enable CloudFront CDN',
-                        message: 'Your high traffic volume would benefit significantly from CloudFront CDN. Reduce latency and data transfer costs.',
-                    });
-                }
-
-                if (costs.database > 100 && config.database_type === 'rds') {
-                    tips.push({
-                        type: 'tip',
-                        title: 'Database Optimization',
-                        message: 'Consider DynamoDB for predictable access patterns or implement read replicas to reduce primary DB load.',
-                    });
-                }
-
-                if (!config.cache_enabled && config.monthly_users > 50000) {
-                    tips.push({
-                        type: 'tip',
-                        title: 'Add Caching Layer',
-                        message: 'ElastiCache can dramatically reduce database costs and improve performance for high-traffic applications.',
-                    });
-                }
-
-                // Free tier tips
                 if (showFreeTier && costs.free_tier_savings > 0) {
-                    tips.push({
-                        type: 'tip',
-                        title: 'Free Tier Active',
-                        message: `You're saving $${costs.free_tier_savings.toFixed(2)}/month with AWS Free Tier. This benefit lasts 12 months from signup.`,
-                    });
+                    doc.text(`Free Tier Savings: ${formatUSD(-costs.free_tier_savings)}`, 30, y);
+                    y += 10;
                 }
 
-                // AWS Activate tip
-                if (costs.total * 12 < awsActivateCredits) {
-                    tips.push({
-                        type: 'tip',
-                        title: 'AWS Activate Program',
-                        message: `With $${awsActivateCredits} in AWS Activate credits, your estimated annual cost ($${(costs.total * 12).toFixed(2)}) would be fully covered!`,
-                    });
-                }
+                doc.setFontSize(14);
+                doc.text(`Monthly Total: ${formatUSD(costs.total)}`, 20, y + 5);
+                doc.text(`Annual Total: ${formatUSD(costs.annual)}`, 20, y + 15);
 
-                return tips;
+                doc.setFontSize(9);
+                doc.text(`Estimate only. Pricing basis: ${PRICING_META.region}, last verified ${PRICING_META.lastVerified}.`, 20, y + 30);
+                doc.text('Verify with the AWS Pricing Calculator (https://calculator.aws/) before committing to a budget.', 20, y + 36);
+
+                doc.save('aws-cost-estimate.pdf');
             };
 
-            const tips = generateTips();
+            const exportCsv = () => {
+                const money = (value) => value.toFixed(2);
+                const rows = [
+                    ['Category', 'Monthly Cost', 'Annual Cost'],
+                    ...costRows.map(([label, value]) => [label, money(value), money(value * 12)]),
+                ];
+                if (showFreeTier && costs.free_tier_savings > 0) {
+                    rows.push(['Free Tier Savings', money(-costs.free_tier_savings), money(-costs.free_tier_savings * 12)]);
+                }
+                rows.push(['Total', money(costs.total), money(costs.annual)]);
+                const csv = rows.map(row => row.join(',')).join('\n');
+
+                const blob = new Blob([csv], { type: 'text/csv' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = 'aws-cost-breakdown.csv';
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                setTimeout(() => URL.revokeObjectURL(url), 1000);
+            };
+
+            // Enter or Space activates the workload cards, as with a native button
+            const activateOnKey = (action) => (e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    action();
+                }
+            };
 
             return (
                 <div className="container">
                     <header className="header">
-                        <h1> AWS Cost Calculator</h1>
+                        <h1>AWS Cost Calculator</h1>
                         <p className="subtitle">Cost Estimation for Startups</p>
                         <p className="tagline">Physics-informed modeling | Free tier analysis | Growth projections</p>
                         <div className="pricing-info">
-                            <strong>Pricing Data:</strong> US East (N. Virginia) | Last Verified: <strong>December 2025</strong>
+                            <strong>Pricing Data:</strong> {PRICING_META.region} | Last Verified: <strong>{PRICING_META.lastVerified}</strong>
                             <br/>
                             <span style={{fontSize: '0.8rem', marginTop: '0.25rem', display: 'inline-block'}}>
-                                Estimates ±10-15% of actual costs | <a href="#pricing-sources" style={{color: 'var(--accent-cyan)', textDecoration: 'underline'}}>View Current AWS Prices</a>
+                                Estimates ±10-15% of actual costs | <a href="#pricing-sources" onClick={() => setActiveTab('pricing')} style={{color: 'var(--accent-cyan)', textDecoration: 'underline'}}>View Current AWS Prices</a>
                             </span>
                         </div>
                     </header>
 
                     {/* Navigation Tabs */}
-                    <div className="tabs">
-                        <button 
+                    <nav className="tabs" aria-label="Calculator sections">
+                        <button
+                            type="button"
                             className={`tab ${activeTab === 'calculator' ? 'active' : ''}`}
+                            aria-current={activeTab === 'calculator' ? 'page' : undefined}
                             onClick={() => setActiveTab('calculator')}
                         >
-                             Calculator
+                            Calculator
                         </button>
-                        <button 
+                        <button
+                            type="button"
                             className={`tab ${activeTab === 'scenarios' ? 'active' : ''}`}
+                            aria-current={activeTab === 'scenarios' ? 'page' : undefined}
                             onClick={() => setActiveTab('scenarios')}
                         >
-                             Scenarios
+                            Scenarios
                         </button>
-                        <button 
+                        <button
+                            type="button"
                             className={`tab ${activeTab === 'growth' ? 'active' : ''}`}
+                            aria-current={activeTab === 'growth' ? 'page' : undefined}
                             onClick={() => setActiveTab('growth')}
                         >
-                             Growth
+                            Growth
                         </button>
-                        <button 
+                        <button
+                            type="button"
                             className={`tab ${activeTab === 'optimize' ? 'active' : ''}`}
+                            aria-current={activeTab === 'optimize' ? 'page' : undefined}
                             onClick={() => setActiveTab('optimize')}
                         >
-                             Optimize
+                            Optimize
                         </button>
-                        <button 
+                        <button
+                            type="button"
                             className={`tab ${activeTab === 'pricing' ? 'active' : ''}`}
+                            aria-current={activeTab === 'pricing' ? 'page' : undefined}
                             onClick={() => setActiveTab('pricing')}
                             id="pricing-sources"
                         >
-                             Pricing Sources
+                            Pricing Sources
                         </button>
-                    </div>
+                    </nav>
 
                     {/* Calculator Tab */}
                     {activeTab === 'calculator' && (
@@ -1286,9 +1627,13 @@
                                         <div
                                             key={key}
                                             className={`workload-option ${workloadType === key ? 'active' : ''}`}
-                                            onClick={() => setWorkloadType(key)}
+                                            role="button"
+                                            tabIndex={0}
+                                            aria-pressed={workloadType === key}
+                                            onClick={() => selectWorkload(key)}
+                                            onKeyDown={activateOnKey(() => selectWorkload(key))}
                                         >
-                                            <div className="icon">{profile.icon}</div>
+                                            <div className="icon" aria-hidden="true">{profile.icon}</div>
                                             <div className="title">{profile.name}</div>
                                             <div className="desc">{profile.desc}</div>
                                         </div>
@@ -1299,18 +1644,22 @@
                             {/* Configuration */}
                             <div className="card">
                                 <h2>2️⃣ Configure Your Infrastructure</h2>
-                                
+
                                 <div className="grid-2">
                                     {/* General */}
                                     <div>
                                         <h3>General</h3>
                                         <div className="form-group">
-                                            <label>Monthly Active Users</label>
+                                            <label htmlFor="monthly-users">Monthly Active Users</label>
                                             <input
+                                                id="monthly-users"
                                                 type="number"
                                                 className="form-control"
                                                 value={config.monthly_users}
-                                                onChange={(e) => setConfig({...config, monthly_users: parseInt(e.target.value) || 0})}
+                                                onChange={handleNumber('monthly_users')}
+                                                onBlur={settleNumber('monthly_users')}
+                                                min="0"
+                                                step="1"
                                                 placeholder="10000"
                                             />
                                         </div>
@@ -1320,8 +1669,9 @@
                                     <div>
                                         <h3>Compute</h3>
                                         <div className="form-group">
-                                            <label>Compute Type</label>
+                                            <label htmlFor="compute-type">Compute Type</label>
                                             <select
+                                                id="compute-type"
                                                 className="form-control"
                                                 value={config.compute_type}
                                                 onChange={(e) => setConfig({...config, compute_type: e.target.value})}
@@ -1335,27 +1685,31 @@
                                         {config.compute_type === 'ec2' && (
                                             <>
                                                 <div className="form-group">
-                                                    <label>Instance Size</label>
+                                                    <label htmlFor="compute-size">Instance Size</label>
                                                     <select
+                                                        id="compute-size"
                                                         className="form-control"
                                                         value={config.compute_size}
                                                         onChange={(e) => setConfig({...config, compute_size: e.target.value})}
                                                     >
-                                                        <option value="t3_micro">t3.micro (1 vCPU, 1GB RAM) - ${PRICING.ec2.t3_micro}/mo</option>
-                                                        <option value="t3_small">t3.small (2 vCPU, 2GB RAM) - ${PRICING.ec2.t3_small}/mo</option>
-                                                        <option value="t3_medium">t3.medium (2 vCPU, 4GB RAM) - ${PRICING.ec2.t3_medium}/mo</option>
-                                                        <option value="t3_large">t3.large (2 vCPU, 8GB RAM) - ${PRICING.ec2.t3_large}/mo</option>
-                                                        <option value="t3_xlarge">t3.xlarge (4 vCPU, 16GB RAM) - ${PRICING.ec2.t3_xlarge}/mo</option>
+                                                        <option value="t3_micro">{`t3.micro (2 vCPU, 1GB RAM) - ${formatUSD(PRICING.ec2.t3_micro)}/mo`}</option>
+                                                        <option value="t3_small">{`t3.small (2 vCPU, 2GB RAM) - ${formatUSD(PRICING.ec2.t3_small)}/mo`}</option>
+                                                        <option value="t3_medium">{`t3.medium (2 vCPU, 4GB RAM) - ${formatUSD(PRICING.ec2.t3_medium)}/mo`}</option>
+                                                        <option value="t3_large">{`t3.large (2 vCPU, 8GB RAM) - ${formatUSD(PRICING.ec2.t3_large)}/mo`}</option>
+                                                        <option value="t3_xlarge">{`t3.xlarge (4 vCPU, 16GB RAM) - ${formatUSD(PRICING.ec2.t3_xlarge)}/mo`}</option>
                                                     </select>
                                                 </div>
                                                 <div className="form-group">
-                                                    <label>Number of Instances</label>
+                                                    <label htmlFor="instances">Number of Instances</label>
                                                     <input
+                                                        id="instances"
                                                         type="number"
                                                         className="form-control"
                                                         value={config.instances}
-                                                        onChange={(e) => setConfig({...config, instances: parseInt(e.target.value) || 1})}
+                                                        onChange={handleNumber('instances')}
+                                                        onBlur={settleNumber('instances')}
                                                         min="1"
+                                                        step="1"
                                                     />
                                                 </div>
                                             </>
@@ -1363,13 +1717,33 @@
 
                                         {config.compute_type === 'lambda' && (
                                             <div className="form-group">
-                                                <label>Requests per Month</label>
+                                                <label htmlFor="lambda-requests">Requests per Month</label>
                                                 <input
+                                                    id="lambda-requests"
                                                     type="number"
                                                     className="form-control"
                                                     value={config.lambda_requests}
-                                                    onChange={(e) => setConfig({...config, lambda_requests: parseInt(e.target.value) || 0})}
+                                                    onChange={handleNumber('lambda_requests')}
+                                                    onBlur={settleNumber('lambda_requests')}
+                                                    min="0"
+                                                    step="1"
                                                     placeholder="1000000"
+                                                />
+                                            </div>
+                                        )}
+
+                                        {config.compute_type === 'fargate' && (
+                                            <div className="form-group">
+                                                <label htmlFor="instances">Number of Tasks (0.25 vCPU, 0.5GB each)</label>
+                                                <input
+                                                    id="instances"
+                                                    type="number"
+                                                    className="form-control"
+                                                    value={config.instances}
+                                                    onChange={handleNumber('instances')}
+                                                    onBlur={settleNumber('instances')}
+                                                    min="1"
+                                                    step="1"
                                                 />
                                             </div>
                                         )}
@@ -1379,8 +1753,9 @@
                                     <div>
                                         <h3>Database</h3>
                                         <div className="form-group">
-                                            <label>Database Type</label>
+                                            <label htmlFor="database-type">Database Type</label>
                                             <select
+                                                id="database-type"
                                                 className="form-control"
                                                 value={config.database_type}
                                                 onChange={(e) => setConfig({...config, database_type: e.target.value})}
@@ -1392,16 +1767,17 @@
 
                                         {config.database_type === 'rds' && (
                                             <div className="form-group">
-                                                <label>Database Size</label>
+                                                <label htmlFor="database-size">Database Size</label>
                                                 <select
+                                                    id="database-size"
                                                     className="form-control"
                                                     value={config.database_size}
                                                     onChange={(e) => setConfig({...config, database_size: e.target.value})}
                                                 >
-                                                    <option value="t3_micro">db.t3.micro (1 vCPU, 1GB) - ${PRICING.rds.t3_micro}/mo</option>
-                                                    <option value="t3_small">db.t3.small (2 vCPU, 2GB) - ${PRICING.rds.t3_small}/mo</option>
-                                                    <option value="t3_medium">db.t3.medium (2 vCPU, 4GB) - ${PRICING.rds.t3_medium}/mo</option>
-                                                    <option value="t3_large">db.t3.large (2 vCPU, 8GB) - ${PRICING.rds.t3_large}/mo</option>
+                                                    <option value="t3_micro">{`db.t3.micro (2 vCPU, 1GB) - ${formatUSD(PRICING.rds.t3_micro)}/mo`}</option>
+                                                    <option value="t3_small">{`db.t3.small (2 vCPU, 2GB) - ${formatUSD(PRICING.rds.t3_small)}/mo`}</option>
+                                                    <option value="t3_medium">{`db.t3.medium (2 vCPU, 4GB) - ${formatUSD(PRICING.rds.t3_medium)}/mo`}</option>
+                                                    <option value="t3_large">{`db.t3.large (2 vCPU, 8GB) - ${formatUSD(PRICING.rds.t3_large)}/mo`}</option>
                                                 </select>
                                             </div>
                                         )}
@@ -1411,22 +1787,30 @@
                                     <div>
                                         <h3>Storage & Traffic</h3>
                                         <div className="form-group">
-                                            <label>Storage (GB)</label>
+                                            <label htmlFor="storage-gb">Storage (GB)</label>
                                             <input
+                                                id="storage-gb"
                                                 type="number"
                                                 className="form-control"
                                                 value={config.storage_gb}
-                                                onChange={(e) => setConfig({...config, storage_gb: parseInt(e.target.value) || 0})}
+                                                onChange={handleNumber('storage_gb')}
+                                                onBlur={settleNumber('storage_gb')}
+                                                min="0"
+                                                step="1"
                                                 placeholder="50"
                                             />
                                         </div>
                                         <div className="form-group">
-                                            <label>Monthly Traffic (GB)</label>
+                                            <label htmlFor="traffic-gb">Monthly Traffic (GB)</label>
                                             <input
+                                                id="traffic-gb"
                                                 type="number"
                                                 className="form-control"
                                                 value={config.traffic_gb}
-                                                onChange={(e) => setConfig({...config, traffic_gb: parseInt(e.target.value) || 0})}
+                                                onChange={handleNumber('traffic_gb')}
+                                                onBlur={settleNumber('traffic_gb')}
+                                                min="0"
+                                                step="1"
                                                 placeholder="100"
                                             />
                                         </div>
@@ -1440,35 +1824,38 @@
                                         <div className="toggle-switch">
                                             <label className="switch">
                                                 <input
+                                                    id="cdn-enabled"
                                                     type="checkbox"
                                                     checked={config.cdn_enabled}
                                                     onChange={(e) => setConfig({...config, cdn_enabled: e.target.checked})}
                                                 />
                                                 <span className="slider"></span>
                                             </label>
-                                            <label>CloudFront CDN</label>
+                                            <label htmlFor="cdn-enabled">CloudFront CDN</label>
                                         </div>
                                         <div className="toggle-switch">
                                             <label className="switch">
                                                 <input
+                                                    id="cache-enabled"
                                                     type="checkbox"
                                                     checked={config.cache_enabled}
                                                     onChange={(e) => setConfig({...config, cache_enabled: e.target.checked})}
                                                 />
                                                 <span className="slider"></span>
                                             </label>
-                                            <label>ElastiCache (Redis)</label>
+                                            <label htmlFor="cache-enabled">ElastiCache (Redis)</label>
                                         </div>
                                         <div className="toggle-switch">
                                             <label className="switch">
                                                 <input
+                                                    id="monitoring-enhanced"
                                                     type="checkbox"
                                                     checked={config.monitoring_enhanced}
                                                     onChange={(e) => setConfig({...config, monitoring_enhanced: e.target.checked})}
                                                 />
                                                 <span className="slider"></span>
                                             </label>
-                                            <label>Enhanced Monitoring</label>
+                                            <label htmlFor="monitoring-enhanced">Enhanced Monitoring</label>
                                         </div>
                                     </div>
                                 </div>
@@ -1481,20 +1868,22 @@
                                     <div className="toggle-switch">
                                         <label className="switch">
                                             <input
+                                                id="free-tier"
                                                 type="checkbox"
                                                 checked={showFreeTier}
                                                 onChange={(e) => setShowFreeTier(e.target.checked)}
                                             />
                                             <span className="slider"></span>
                                         </label>
-                                        <label>Apply AWS Free Tier (12 months)</label>
+                                        <label htmlFor="free-tier">Apply AWS Free Tier (12 months)</label>
                                     </div>
                                     <div className="form-group">
-                                        <label>AWS Activate Credits ($)</label>
+                                        <label htmlFor="activate-credits">AWS Activate Credits ($)</label>
                                         <select
+                                            id="activate-credits"
                                             className="form-control"
                                             value={awsActivateCredits}
-                                            onChange={(e) => setAwsActivateCredits(parseInt(e.target.value))}
+                                            onChange={(e) => setAwsActivateCredits(parseInt(e.target.value, 10) || 0)}
                                         >
                                             <option value="0">None</option>
                                             <option value="1000">$1,000 (Portfolio)</option>
@@ -1508,28 +1897,14 @@
 
                             {/* Cost Summary */}
                             <div className="cost-summary">
-                                <h2> Monthly Cost Estimate</h2>
-                                
-                                <div className="cost-row">
-                                    <span className="cost-label">Compute</span>
-                                    <span className="cost-value">${costs.compute.toFixed(2)}</span>
-                                </div>
-                                <div className="cost-row">
-                                    <span className="cost-label">Database</span>
-                                    <span className="cost-value">${costs.database.toFixed(2)}</span>
-                                </div>
-                                <div className="cost-row">
-                                    <span className="cost-label">Storage</span>
-                                    <span className="cost-value">${costs.storage.toFixed(2)}</span>
-                                </div>
-                                <div className="cost-row">
-                                    <span className="cost-label">Networking & CDN</span>
-                                    <span className="cost-value">${costs.networking.toFixed(2)}</span>
-                                </div>
-                                <div className="cost-row">
-                                    <span className="cost-label">Other Services</span>
-                                    <span className="cost-value">${costs.other.toFixed(2)}</span>
-                                </div>
+                                <h2>Monthly Cost Estimate</h2>
+
+                                {costRows.map(([label, value]) => (
+                                    <div key={label} className="cost-row">
+                                        <span className="cost-label">{label}</span>
+                                        <span className="cost-value">{formatUSD(value)}</span>
+                                    </div>
+                                ))}
 
                                 {showFreeTier && costs.free_tier_savings > 0 && (
                                     <div className="cost-row">
@@ -1538,7 +1913,7 @@
                                             <span className="badge badge-free">12 MONTHS</span>
                                         </span>
                                         <span className="cost-value" style={{color: 'var(--accent-emerald)'}}>
-                                            -${costs.free_tier_savings.toFixed(2)}
+                                            {formatUSD(-costs.free_tier_savings)}
                                         </span>
                                     </div>
                                 )}
@@ -1546,12 +1921,12 @@
                                 <div className="cost-total">
                                     <div className="cost-row">
                                         <span className="cost-label">Total Monthly</span>
-                                        <span className="cost-value">${costs.total.toFixed(2)}</span>
+                                        <span className="cost-value">{formatUSD(costs.total)}</span>
                                     </div>
                                     <div className="cost-row" style={{fontSize: '0.9rem', marginTop: '0.5rem'}}>
                                         <span className="cost-label" style={{color: 'var(--text-muted)'}}>Annual Estimate</span>
                                         <span className="cost-value" style={{fontSize: '1.5rem'}}>
-                                            ${(costs.total * 12).toFixed(2)}
+                                            {formatUSD(costs.annual)}
                                         </span>
                                     </div>
 
@@ -1559,10 +1934,10 @@
                                         <div className="cost-row" style={{marginTop: '1rem', paddingTop: '1rem', borderTop: '1px solid var(--border-color)'}}>
                                             <span className="cost-label">
                                                 With AWS Activate Credits
-                                                <span className="badge badge-savings">${awsActivateCredits.toLocaleString()}</span>
+                                                <span className="badge badge-savings">{formatUSD(awsActivateCredits).replace('.00', '')}</span>
                                             </span>
                                             <span className="cost-value" style={{color: 'var(--accent-emerald)'}}>
-                                                {costs.total * 12 <= awsActivateCredits ? 'FREE' : `$${(costs.total * 12 - awsActivateCredits).toFixed(2)}`}
+                                                {costs.annual <= awsActivateCredits ? 'FREE' : formatUSD(costs.annual - awsActivateCredits)}
                                             </span>
                                         </div>
                                     )}
@@ -1574,9 +1949,11 @@
                     {/* Scenarios Tab */}
                     {activeTab === 'scenarios' && (
                         <div className="card">
-                            <h2> Pricing Scenario Comparison</h2>
+                            <h2>Pricing Scenario Comparison</h2>
                             <p style={{color: 'var(--text-secondary)', marginBottom: '2rem'}}>
                                 Compare different AWS pricing models to find the best fit for your startup's needs and risk tolerance.
+                                Reserved discounts apply to EC2 and RDS instance costs and Spot discounts to EC2 compute only.
+                                Serverless usage, storage, data transfer and other services are billed the same in every scenario.
                             </p>
 
                             <div className="scenario-grid">
@@ -1589,14 +1966,20 @@
                                             {scenario.name}
                                             {key === 'reserved1yr' && <span className="badge badge-free">RECOMMENDED</span>}
                                         </div>
-                                        <div className="scenario-price">${scenario.price.toFixed(2)}/mo</div>
+                                        <div className="scenario-price">{formatUSD(scenario.price)}/mo</div>
                                         {scenario.savings > 0 && (
                                             <div className="scenario-savings">
-                                                Save ${scenario.savings.toFixed(2)}/month
+                                                Save {formatUSD(scenario.savings)}/month
+                                            </div>
+                                        )}
+                                        {key !== 'onDemand' && scenario.savings === 0 && (
+                                            <div className="scenario-savings" style={{color: 'var(--text-muted)'}}>
+                                                No eligible instances in this configuration
                                             </div>
                                         )}
                                         <div className="scenario-details">
                                             <p><strong>Description:</strong> {scenario.description}</p>
+                                            <p><strong>Applies to:</strong> {scenario.appliesTo}</p>
                                             <p><strong>Commitment:</strong> {scenario.commitment}</p>
                                             <p><strong>Flexibility:</strong> {scenario.flexibility}</p>
                                         </div>
@@ -1608,7 +1991,7 @@
                                 <h3 style={{marginBottom: '1rem'}}>💡 Recommendation</h3>
                                 <p style={{color: 'var(--text-secondary)', lineHeight: '1.6'}}>
                                     For most startups, <strong style={{color: 'var(--accent-cyan)'}}>1-Year Reserved Instances</strong> offer 
-                                    the best balance between cost savings (~30%) and flexibility. Start with On-Demand for testing, 
+                                    the best balance between cost savings (~30% on instance costs) and flexibility. Start with On-Demand for testing, 
                                     then switch to Reserved once your workload stabilizes. Consider Spot Instances for batch processing 
                                     and development environments.
                                 </p>
@@ -1619,22 +2002,22 @@
                     {/* Growth Tab */}
                     {activeTab === 'growth' && (
                         <div className="card">
-                            <h2> Growth Projections</h2>
+                            <h2>Growth Projections</h2>
                             <p style={{color: 'var(--text-secondary)', marginBottom: '2rem'}}>
-                                Projected costs assuming 50% growth per quarter. Actual costs may vary based on optimization and architecture changes.
+                                Projected costs 1, 6 and 12 months from now, assuming 50% user growth per quarter. Actual costs may vary based on optimization and architecture changes.
                             </p>
 
                             <div className="timeline">
                                 {projections.map((projection, idx) => (
                                     <div key={idx} className="timeline-item">
                                         <div className="timeline-month">Month {projection.month}</div>
-                                        <div className="timeline-cost">${projection.cost.toFixed(2)}/month</div>
+                                        <div className="timeline-cost">{formatUSD(projection.cost)}/month</div>
                                         <div className="timeline-details">
-                                            <div>{projection.users.toLocaleString()} monthly active users</div>
-                                            <div>${(projection.cost * 12).toFixed(2)} annual cost</div>
+                                            <div>{formatCount(projection.users)} monthly active users</div>
+                                            <div>{formatUSD(projection.annualized)} annualized run rate</div>
                                             {projection.savings > 0 && (
                                                 <div style={{color: 'var(--accent-emerald)'}}>
-                                                    Free tier savings: ${projection.savings.toFixed(2)}
+                                                    Free tier savings: {formatUSD(projection.savings)}
                                                 </div>
                                             )}
                                         </div>
@@ -1645,7 +2028,9 @@
                             <div style={{marginTop: '2rem'}}>
                                 <h3>Cost Scaling Model</h3>
                                 <p style={{color: 'var(--text-secondary)', fontSize: '0.9rem', lineHeight: '1.6'}}>
-                                    This projection uses a physics-informed model that accounts for economies of scale. 
+                                    This projection uses a physics-informed model that accounts for economies of scale: 
+                                    cost before the free tier grows with the user base raised to the power 0.85, and the 
+                                    free tier saving is held at today's amount because its allowances are fixed. 
                                     As your infrastructure grows, per-user costs decrease due to:
                                 </p>
                                 <ul style={{color: 'var(--text-secondary)', fontSize: '0.9rem', marginLeft: '1.5rem', lineHeight: '1.8'}}>
@@ -1661,7 +2046,7 @@
                     {/* Optimize Tab */}
                     {activeTab === 'optimize' && (
                         <div className="card">
-                            <h2> Cost Optimization Recommendations</h2>
+                            <h2>Cost Optimization Recommendations</h2>
                             <p style={{color: 'var(--text-secondary)', marginBottom: '2rem'}}>
                                 Personalized recommendations based on your configuration to help reduce costs while maintaining performance.
                             </p>
@@ -1712,9 +2097,10 @@
                     {/* Pricing Sources Tab */}
                     {activeTab === 'pricing' && (
                         <div className="card">
-                            <h2> Official AWS Pricing Sources</h2>
+                            <h2>Official AWS Pricing Sources</h2>
                             <p style={{color: 'var(--text-secondary)', marginBottom: '2rem'}}>
-                                This calculator uses hardcoded pricing as a baseline for speed and offline functionality. 
+                                Every figure in this calculator is an estimate. It uses hardcoded pricing, taken from the public AWS
+                                pricing pages for {PRICING_META.region}, as a baseline for speed and offline functionality.
                                 To verify current prices or if you're viewing this calculator in the future, use these official AWS pricing pages:
                             </p>
 
@@ -1730,7 +2116,7 @@
                                     <strong style={{color: 'var(--accent-amber)', fontSize: '1rem'}}>Pricing Data Freshness</strong>
                                 </div>
                                 <p style={{fontSize: '0.9rem', color: 'var(--text-secondary)', lineHeight: '1.6', margin: 0}}>
-                                    Calculator pricing last verified: <strong style={{color: 'var(--accent-cyan)'}}>December 2025</strong>
+                                    Calculator pricing last verified: <strong style={{color: 'var(--accent-cyan)'}}>{PRICING_META.lastVerified}</strong>
                                     <br/>
                                     If you're viewing this in the future, prices may have changed. Click the links below to check current AWS pricing.
                                     <br/>
@@ -1739,7 +2125,7 @@
                             </div>
 
                             {/* Pricing Links Grid */}
-                            <div style={{display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '1rem', marginBottom: '2rem'}}>
+                            <div style={{display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(300px, 100%), 1fr))', gap: '1rem', marginBottom: '2rem'}}>
                                 {[
                                     {
                                         service: 'EC2 Instances',
@@ -1850,7 +2236,7 @@
                                 borderRadius: '8px',
                                 marginTop: '2rem'
                             }}>
-                                <h3 style={{marginBottom: '1rem', color: 'var(--accent-cyan)'}}> Additional Resources</h3>
+                                <h3 style={{marginBottom: '1rem', color: 'var(--accent-cyan)'}}>Additional Resources</h3>
                                 
                                 <div style={{marginBottom: '1.5rem'}}>
                                     <h4 style={{fontSize: '0.95rem', marginBottom: '0.5rem'}}>
@@ -1899,7 +2285,7 @@
                                 borderRadius: '8px',
                                 border: '1px solid var(--accent-emerald)'
                             }}>
-                                <h3 style={{marginBottom: '1rem', color: 'var(--accent-emerald)'}}> How to Verify Current Pricing</h3>
+                                <h3 style={{marginBottom: '1rem', color: 'var(--accent-emerald)'}}>How to Verify Current Pricing</h3>
                                 <ol style={{fontSize: '0.9rem', color: 'var(--text-secondary)', lineHeight: '1.8', paddingLeft: '1.5rem'}}>
                                     <li>Click the service pricing link above for the services you're using</li>
                                     <li>Select your target AWS region (pricing varies by region)</li>
@@ -1935,75 +2321,16 @@
 
                     {/* Action Bar */}
                     <div className="action-bar">
-                        <button className="btn btn-primary" onClick={() => {
-                            const params = new URLSearchParams({
-                                workload: workloadType,
-                                users: config.monthly_users,
-                                compute: config.compute_type,
-                                database: config.database_type,
-                                storage: config.storage_gb,
-                                traffic: config.traffic_gb,
-                                freeTier: showFreeTier,
-                            });
-                            const shareUrl = `${window.location.origin}${window.location.pathname}?${params.toString()}`;
-                            navigator.clipboard.writeText(shareUrl);
-                            alert('Share link copied to clipboard!');
-                        }}>
-                             Share Configuration
+                        <button type="button" className="btn btn-primary" onClick={shareConfiguration}>
+                            Share Configuration
                         </button>
                         
-                        <button className="btn btn-primary" onClick={() => {
-                            const { jsPDF } = window.jspdf;
-                            const doc = new jsPDF();
-                            
-                            doc.setFontSize(20);
-                            doc.text('AWS Cost Estimate', 20, 20);
-                            
-                            doc.setFontSize(12);
-                            doc.text(`Workload: ${WORKLOAD_PROFILES[workloadType].name}`, 20, 35);
-                            doc.text(`Monthly Users: ${config.monthly_users.toLocaleString()}`, 20, 45);
-                            doc.text(`Compute: ${config.compute_type.toUpperCase()}`, 20, 55);
-                            doc.text(`Database: ${config.database_type.toUpperCase()}`, 20, 65);
-                            
-                            doc.text('Cost Breakdown:', 20, 80);
-                            doc.text(`Compute: $${costs.compute.toFixed(2)}`, 30, 90);
-                            doc.text(`Database: $${costs.database.toFixed(2)}`, 30, 100);
-                            doc.text(`Storage: $${costs.storage.toFixed(2)}`, 30, 110);
-                            doc.text(`Networking: $${costs.networking.toFixed(2)}`, 30, 120);
-                            doc.text(`Other: $${costs.other.toFixed(2)}`, 30, 130);
-                            
-                            if (showFreeTier && costs.free_tier_savings > 0) {
-                                doc.text(`Free Tier Savings: -$${costs.free_tier_savings.toFixed(2)}`, 30, 140);
-                            }
-                            
-                            doc.setFontSize(14);
-                            doc.text(`Monthly Total: $${costs.total.toFixed(2)}`, 20, 155);
-                            doc.text(`Annual Total: $${(costs.total * 12).toFixed(2)}`, 20, 165);
-                            
-                            doc.save('aws-cost-estimate.pdf');
-                        }}>
-                             Export to PDF
+                        <button type="button" className="btn btn-primary" onClick={exportPdf}>
+                            Export to PDF
                         </button>
 
-                        <button className="btn btn-secondary" onClick={() => {
-                            const csv = [
-                                ['Category', 'Monthly Cost', 'Annual Cost'],
-                                ['Compute', costs.compute.toFixed(2), (costs.compute * 12).toFixed(2)],
-                                ['Database', costs.database.toFixed(2), (costs.database * 12).toFixed(2)],
-                                ['Storage', costs.storage.toFixed(2), (costs.storage * 12).toFixed(2)],
-                                ['Networking', costs.networking.toFixed(2), (costs.networking * 12).toFixed(2)],
-                                ['Other', costs.other.toFixed(2), (costs.other * 12).toFixed(2)],
-                                ['Total', costs.total.toFixed(2), (costs.total * 12).toFixed(2)],
-                            ].map(row => row.join(',')).join('\n');
-                            
-                            const blob = new Blob([csv], { type: 'text/csv' });
-                            const url = URL.createObjectURL(blob);
-                            const a = document.createElement('a');
-                            a.href = url;
-                            a.download = 'aws-cost-breakdown.csv';
-                            a.click();
-                        }}>
-                             Export to CSV
+                        <button type="button" className="btn btn-secondary" onClick={exportCsv}>
+                            Export to CSV
                         </button>
                     </div>
 
@@ -2021,16 +2348,16 @@
                             fontFamily: 'JetBrains Mono, monospace'
                         }}>
                             <div style={{fontSize: '0.75rem', color: 'var(--text-muted)', marginBottom: '0.25rem'}}>
-                                PRICING DATA LAST UPDATED
+                                PRICING DATA LAST VERIFIED
                             </div>
                             <div style={{fontSize: '1rem', color: 'var(--accent-cyan)', fontWeight: '600'}}>
-                                December 2025
+                                {PRICING_META.lastVerified}
                             </div>
                             <div style={{fontSize: '0.7rem', color: 'var(--text-muted)', marginTop: '0.25rem'}}>
-                                US East (N. Virginia) Region
+                                {PRICING_META.region} Region
                             </div>
                         </div>
-                        
+
                         <div style={{
                             maxWidth: '700px',
                             margin: '1.5rem auto',
@@ -2047,8 +2374,8 @@
                             </div>
                             
                             <div style={{marginBottom: '0.5rem'}}>
-                                <strong style={{color: 'var(--accent-emerald)'}}>✓ Included:</strong> Compute, storage, data transfer basics, 
-                                common AWS services, Free Tier benefits, standard configurations
+                                <strong style={{color: 'var(--accent-emerald)'}}>✓ Included:</strong> Compute, storage, data transfer basics,
+                                one Application Load Balancer, monitoring, transactional email, Free Tier benefits, standard configurations
                             </div>
                             
                             <div style={{marginBottom: '0.5rem'}}>
@@ -2058,7 +2385,7 @@
                             
                             <div style={{marginBottom: '0.5rem'}}>
                                 <strong style={{color: 'var(--accent-red)'}}>✗ Not Included:</strong> Multi-AZ deployments (2x cost), 
-                                detailed data transfer tiers, NAT Gateway, enhanced monitoring, support plans, 
+                                detailed data transfer tiers, NAT Gateway, EBS volumes, support plans,
                                 domain/SSL certificates, third-party software licensing
                             </div>
                             
@@ -2088,7 +2415,7 @@
         }
 
         // Render the app
-        ReactDOM.render(<AWSCostCalculator />, document.getElementById('root'));
+        ReactDOM.createRoot(document.getElementById('root')).render(<AWSCostCalculator />);
     </script>
 </body>
 </html>

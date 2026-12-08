@@ -2,32 +2,32 @@
 
 > Cost estimation tool with physics-informed modeling, free tier analysis, and growth projections
 
-##  Overview
+## Overview
 
 A comprehensive AWS cost calculator specifically designed for startups. Unlike generic calculators, this tool provides:
 
-- **Physics-informed modeling** - Uses computational models to account for scaling behavior and economies of scale
+- **Physics-informed modeling** - Uses a power-law scaling model to account for economies of scale as usage grows
 - **Startup-specific features** - Free tier tracking, AWS Activate credits, growth projections
 - **Scenario comparison** - Compare On-Demand, Reserved, and Spot pricing
 - **Smart workload profiles** - Pre-configured templates for common startup architectures
-- **Export capabilities** - PDF reports and CSV breakdowns for team discussions
+- **Export capabilities** - PDF summaries and CSV breakdowns for team discussions
 
-##  Features
+## Features
 
 ### Core Calculator
 - [x] 6 Workload profiles (Web App, Mobile Backend, SaaS, ML/AI, E-Commerce, Data Analytics)
 - [x] Comprehensive service coverage (EC2, Lambda, Fargate, RDS, DynamoDB, S3, CloudFront, etc.)
 - [x] Real-time cost calculation
-- [x] Free Tier analysis (12-month benefit tracking)
+- [x] Free Tier analysis (savings shown as their own line in the estimate)
 - [x] AWS Activate credits integration
 - [x] **Pricing Sources Tab** - Direct links to official AWS pricing pages for verification
 
 ### Advanced Features
-- [x] **Scenario Comparison** - On-Demand vs Reserved (1yr/3yr) vs Spot instances
+- [x] **Scenario Comparison** - On-Demand vs Reserved (1yr/3yr) vs Spot instances, with discounts applied to the instance costs they cover
 - [x] **Growth Projections** - 1, 6, and 12-month cost forecasts with user scaling
 - [x] **Optimization Tips** - Context-aware recommendations based on configuration
-- [x] **Export Options** - PDF reports and CSV data exports
-- [x] **Shareable URLs** - URL parameter-based configuration sharing
+- [x] **Export Options** - PDF summaries and CSV data exports
+- [x] **Shareable URLs** - The full configuration travels in the URL and is restored when the link is opened
 - [x] **Live Pricing Verification** - Links to current AWS pricing (stays valid in 2027+)
 
 ### UI/UX
@@ -36,17 +36,20 @@ A comprehensive AWS cost calculator specifically designed for startups. Unlike g
 - [x] Responsive design (mobile-friendly)
 - [x] Tab-based navigation
 - [x] Real-time updates
+- [x] Labelled form controls, keyboard-operable workload cards, visible focus indicators
 
-##  Quick Start
+## Quick Start
 
 ### Instant Deployment (No Build Required)
 
-The calculator is a **single HTML file** - no dependencies, no build process, no backend.
+The calculator is a **single HTML file** (`index.html`) - nothing to install, no build process, no backend. React, Babel and jsPDF are loaded from public CDNs at runtime, so the browser needs internet access.
+
+`aws-cost-calculator.html` is a small redirect to `index.html`, kept so that older links continue to work.
 
 #### Option 1: Open Locally
 ```bash
 # Just open the file in any modern browser
-open aws-cost-calculator.html
+open index.html
 ```
 
 #### Option 2: Deploy to Vercel
@@ -61,7 +64,7 @@ vercel --prod
 #### Option 3: Deploy to Netlify
 ```bash
 # Via Netlify Drop
-# Just drag and drop the HTML file to https://app.netlify.com/drop
+# Just drag and drop the folder containing index.html to https://app.netlify.com/drop
 
 # Or via CLI
 npm i -g netlify-cli
@@ -72,7 +75,7 @@ netlify deploy --prod
 ```bash
 # Create a new repo, add the file, and enable GitHub Pages
 git init
-git add aws-cost-calculator.html
+git add index.html
 git commit -m "Initial commit"
 git branch -M main
 git remote add origin https://github.com/yourusername/aws-cost-calculator.git
@@ -87,20 +90,20 @@ git push -u origin main
 aws s3 mb s3://your-calculator-bucket
 
 # Upload file
-aws s3 cp aws-cost-calculator.html s3://your-calculator-bucket/index.html --acl public-read
+aws s3 cp index.html s3://your-calculator-bucket/index.html --acl public-read
 
 # Enable static website hosting
 aws s3 website s3://your-calculator-bucket --index-document index.html
 ```
 
-##  Architecture
+## Architecture
 
 ### Technical Stack
-- **Frontend**: Pure React (via CDN) - No build process
+- **Frontend**: React 18 (via CDN), JSX compiled in the browser by Babel Standalone - No build process
 - **Styling**: Custom CSS with CSS variables for theming
-- **Charts**: Chart.js for visualizations (optional - loaded via CDN)
 - **PDF Export**: jsPDF library (loaded via CDN)
-- **State Management**: React Hooks (useState, useEffect)
+- **State Management**: React Hooks (useState)
+- **Calculation Engine**: Pure functions (`calculateCosts`, `calculateGrowthProjections`, `calculateScenarios`, `generateTips`) kept separate from the UI component
 
 ### Design Philosophy
 
@@ -111,10 +114,9 @@ aws s3 website s3://your-calculator-bucket --index-document index.html
 - Animated grid background for depth
 
 **2. Data-Driven UI**
-- Cost values animate on change (scale + fade)
+- Cost values animate in (scale + fade)
 - Timeline visualization for growth
-- Progress bars for visual cost comparison
-- Color-coded badges (green=savings, amber=warning, red=danger)
+- Color-coded badges and tip cards (green=savings, amber=warning, red=danger)
 
 **3. Zero-Configuration Deployment**
 - No npm packages to install
@@ -124,26 +126,29 @@ aws s3 website s3://your-calculator-bucket --index-document index.html
 
 ### File Structure
 ```
-aws-cost-calculator.html      # Complete application (single file)
+index.html                    # Complete application (single file)
 ├── HTML structure
 ├── CSS styling
 │   ├── Layout & components
 │   ├── Animations
 │   └── Responsive design
 └── JavaScript (React)
-    ├── Pricing data
+    ├── Pricing data, free tier limits, modeling assumptions
     ├── Calculation engine
+    ├── Shareable URL helpers
     ├── UI components
     └── Export functions
+aws-cost-calculator.html      # Redirect to index.html (keeps older links working)
+vercel.json                   # Clean URLs for the Vercel deployment
 ```
 
-##  Pricing Model
+## Pricing Model
 
 ### Hybrid Pricing Approach
 
 This calculator uses a **hybrid model** to stay accurate over time:
 
-1. **Baseline Pricing (Hardcoded)** - Fast calculations, works offline
+1. **Baseline Pricing (Hardcoded)** - Fast calculations, no pricing API calls
    - Last verified: December 2025
    - Based on US East (N. Virginia) region
    - Allows instant estimates without API calls
@@ -161,20 +166,31 @@ This calculator uses a **hybrid model** to stay accurate over time:
 
 ### Data Sources
 All pricing is based on **US East (N. Virginia)** region:
-- EC2 On-Demand pricing (t3 family)
+- EC2 On-Demand pricing (t3 family, rounded monthly figures)
 - Lambda pricing (per request + compute)
-- RDS pricing (db.t3 instances)
+- Fargate pricing (per vCPU-hour and GB-hour)
+- RDS pricing (db.t3 instances, rounded monthly figures)
 - DynamoDB on-demand pricing
 - S3 Standard storage pricing
-- CloudFront data transfer pricing
+- CloudFront and standard data transfer pricing
+- Application Load Balancer, ElastiCache and SES pricing
+
+All results are estimates. The `PRICING` object in `index.html` lists every constant with its unit; hourly rates are converted with 730 hours per month.
 
 ### Calculation Methodology
 
 **1. Physics-Informed Scaling**
 ```javascript
-// Growth projections use power law scaling
-const multiplier = Math.pow(growthRate, month / 3);
-const projectedCost = baseCost * multiplier * 0.85; // 15% efficiency gain
+// Users grow 50% per quarter; projections are shown 1, 6 and 12 months out
+const multiplier = Math.pow(1.5, month / 3);
+const projectedUsers = monthlyUsers * multiplier;
+
+// Cost before the free tier follows a power law of that growth (exponent 0.85),
+// so cost per user falls as the user base grows
+const scaledCost = totalWithoutFreeTier * Math.pow(multiplier, 0.85);
+
+// Free tier allowances are fixed, so today's saving is subtracted unscaled
+const projectedCost = scaledCost - freeTierSavings;
 ```
 
 This accounts for:
@@ -185,20 +201,45 @@ This accounts for:
 
 **2. Free Tier Logic**
 ```javascript
-// Example: EC2 free tier
-if (showFreeTier && instanceSize === 't3_micro' && instances === 1) {
-    savings += monthlyCost; // Full 750 hours covered
-    actualCost = 0;
+// Example: EC2 free tier (750 t3.micro hours per month, about one instance running all month)
+if (showFreeTier && instanceSize === 't3_micro') {
+    const freeHours = Math.min(750, instances * 730);
+    saved.compute = monthlyCost * (freeHours / 730);
 }
 ```
 
-**3. Scenario Comparison**
-- On-Demand: 100% base cost
-- 1-Year Reserved: 70% of base (30% savings)
-- 3-Year Reserved: 55% of base (45% savings)
-- Spot Instances: 40% of base (60% savings, but interruptible)
+Each allowance is applied once, to the service it belongs to, and can never exceed that service's cost:
 
-##  Customization
+| Service | Allowance applied |
+|---------|-------------------|
+| EC2 | 750 t3.micro hours per month |
+| Lambda | 1,000,000 requests and 400,000 GB-seconds per month |
+| RDS | 750 db.t3.micro hours per month |
+| DynamoDB | First 25 GB of table storage |
+| S3 | First 5 GB of Standard storage |
+| CloudFront | First 1,000 GB of data transfer out per month |
+
+The summary shows each category at list price, then one "Free Tier Savings" line, then the total. Amounts are rounded to cents per row, so the rows always add up to the total shown.
+
+**3. Scenario Comparison**
+- On-Demand: 100% of the estimate
+- 1-Year Reserved: 30% off EC2 and RDS instance costs
+- 3-Year Reserved: 45% off EC2 and RDS instance costs
+- Spot Instances: 60% off EC2 compute (interruptible)
+
+Serverless usage, storage, data transfer and other services cost the same in every scenario.
+
+**4. Modeling Assumptions**
+
+These live in the `ASSUMPTIONS` object and can be edited:
+- Lambda: 100 ms average duration at 128 MB
+- Fargate: 0.25 vCPU and 0.5 GB per task, running all month
+- DynamoDB: 10 writes and 50 reads per user per month; 10% of the storage figure is also held in DynamoDB
+- Networking: one Application Load Balancer at 0.5 LCU on average, always on
+- Email: 0.5 emails per user per month via SES
+- Monitoring: flat $5/month, or $30/month with Enhanced Monitoring
+
+## Customization
 
 ### Branding
 
@@ -228,10 +269,10 @@ const PRICING = {
 
 2. **Add to Calculation**:
 ```javascript
-const calculateCosts = () => {
+const calculateCosts = (rawConfig, showFreeTier) => {
     // ... existing calculations
     if (config.elasticbeanstalk_enabled) {
-        costs.other += PRICING.elasticbeanstalk.environment_hour * 730;
+        gross.other += PRICING.elasticbeanstalk.environment_hour * HOURS_PER_MONTH;
     }
 };
 ```
@@ -241,6 +282,7 @@ const calculateCosts = () => {
 <div className="toggle-switch">
     <label className="switch">
         <input
+            id="elasticbeanstalk-enabled"
             type="checkbox"
             checked={config.elasticbeanstalk_enabled}
             onChange={(e) => setConfig({
@@ -250,7 +292,7 @@ const calculateCosts = () => {
         />
         <span className="slider"></span>
     </label>
-    <label>Elastic Beanstalk</label>
+    <label htmlFor="elasticbeanstalk-enabled">Elastic Beanstalk</label>
 </div>
 ```
 
@@ -275,29 +317,32 @@ const WORKLOAD_PROFILES = {
 };
 ```
 
-##  Export Features
+## Export Features
 
 ### PDF Export
-- Company branding support (update logo in code)
-- Cost breakdown tables
-- Configuration summary
-- Recommendations section
+- Configuration summary (workload, users, compute and database type)
+- Cost breakdown by category, free tier savings, monthly and annual totals
+- Pricing region, last-verified date and a note that the figures are estimates
 
 ### CSV Export
 - Cost category breakdown
+- Free tier savings row
 - Monthly and annual totals
 - Importable into Excel/Google Sheets
 
 ### Shareable URLs
 ```javascript
 // URL format
-?workload=web_app&users=10000&compute=ec2&database=rds&storage=50&traffic=100&freeTier=true
+?workload=web_app&users=10000&compute=ec2&size=t3_small&instances=2&requests=0&database=rds&dbsize=t3_small&storage=50&traffic=100&cdn=true&cache=false&monitoring=false&freeTier=true&credits=5000
 
 // Generate share link
-const shareUrl = `${window.location.origin}?${params}`;
+const pageUrl = window.location.href.split(/[?#]/)[0];
+const shareUrl = `${pageUrl}?${params.toString()}`;
 ```
 
-##  Advanced Usage
+The "Share Configuration" button copies this link to the clipboard (or shows it for manual copying if the clipboard is unavailable). Opening the link restores the configuration.
+
+## Advanced Usage
 
 ### URL Parameters
 
@@ -311,10 +356,18 @@ Parameters:
 - `workload`: web_app | mobile_backend | saas | ml_ai | ecommerce | data_analytics
 - `users`: Monthly active users (number)
 - `compute`: ec2 | lambda | fargate
+- `size`: t3_micro | t3_small | t3_medium | t3_large | t3_xlarge (EC2 instance size)
+- `instances`: Number of EC2 instances or Fargate tasks (number, minimum 1)
+- `requests`: Lambda requests per month (number)
 - `database`: rds | dynamodb
+- `dbsize`: t3_micro | t3_small | t3_medium | t3_large (RDS instance size)
 - `storage`: Storage in GB (number)
 - `traffic`: Monthly traffic in GB (number)
+- `cdn`, `cache`, `monitoring`: true | false (CloudFront, ElastiCache, Enhanced Monitoring)
 - `freeTier`: true | false
+- `credits`: 0 | 1000 | 5000 | 25000 | 100000 (AWS Activate credits)
+
+Every parameter is optional. Missing values use the defaults of the selected workload profile; invalid or negative values are replaced with safe defaults.
 
 ### Embedding
 
@@ -330,7 +383,7 @@ Embed the calculator in your website:
 </iframe>
 ```
 
-##  Educational Use
+## Educational Use
 
 ### For Students
 - Learn AWS service pricing structure
@@ -344,9 +397,9 @@ Embed the calculator in your website:
 - Comparing serverless vs traditional approaches
 - Startup economics education
 
-##  Roadmap
+## Roadmap
 
-### Phase 1: Core Features 
+### Phase 1: Core Features
 - [x] Basic cost calculator
 - [x] Workload profiles
 - [x] Free tier calculation
@@ -366,7 +419,7 @@ Embed the calculator in your website:
 - [ ] Architecture diagram generator
 - [ ] Integration with AWS Cost Explorer
 
-##  Contributing
+## Contributing
 
 This is designed as a portfolio/learning project, but contributions are welcome!
 
@@ -382,37 +435,37 @@ This is designed as a portfolio/learning project, but contributions are welcome!
 - UI/UX improvements
 - Feature requests
 
-##  License
+## License
 
 MIT License - feel free to use, modify, and distribute.
 
-##  FAQ
+## FAQ
 
 **Q: Why a single HTML file?**
-A: Maximum accessibility. No build process, no dependencies, works anywhere. Perfect for quick deployments and demonstrations.
+A: Maximum accessibility. No build process, nothing to install, works on any static host. Perfect for quick deployments and demonstrations.
 
 **Q: How accurate are the estimates?**
-A: Pricing is based on current AWS rates for US East region. Real costs vary by region, usage patterns, and specific configurations. Always verify with AWS Pricing Calculator.
+A: Every figure is an estimate. Pricing is based on AWS rates for the US East (N. Virginia) region, last verified December 2025, with simplified usage assumptions. Real costs vary by region, usage patterns, and specific configurations. Always verify with AWS Pricing Calculator.
 
 **Q: Can I use this for production planning?**
 A: It's a good starting point, but for production, use AWS's official tools and consult with AWS Solutions Architects for complex deployments.
 
 **Q: Does it work offline?**
-A: Almost - the core calculator works, but PDF export and fonts require internet. You can download the external libraries for full offline functionality.
+A: Not as shipped. React, Babel, jsPDF and the fonts are loaded from CDNs, so the page needs internet access (or a browser cache that already holds them). The pricing data itself is embedded, so no API calls are made. You can download the external libraries and reference local copies for full offline functionality.
 
 **Q: Can I customize the pricing data?**
-A: Yes! The `PRICING` object at the top of the script is fully editable. Update it to match your negotiated rates or different regions.
+A: Yes! The `PRICING` object at the top of the script is fully editable. Update it to match your negotiated rates or different regions, then update `PRICING_META` so the page shows the right region and date.
 
 **Q: Why React without JSX compilation?**
 A: Using Babel Standalone allows React development without build tools. Great for learning and rapid prototyping.
 
-##  Support
+## Support
 
 - Technical issues: Open a GitHub issue
 - Feature requests: Start a discussion
 - Questions: Check existing issues or ask in discussions
 
-##  Use Cases
+## Use Cases
 
 ### For Founders
 - Pitch deck cost slides
