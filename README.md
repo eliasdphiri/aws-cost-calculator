@@ -7,7 +7,7 @@
 A comprehensive AWS cost calculator specifically designed for startups. Unlike generic calculators, this tool provides:
 
 - **Physics-informed modeling** - Uses a power-law scaling model to account for economies of scale as usage grows
-- **Startup-specific features** - Free tier tracking, AWS Activate credits, growth projections
+- **Startup-specific features** - Free Tier allowances, AWS credits, growth projections
 - **Scenario comparison** - Compare On-Demand, Reserved, and Spot pricing
 - **Smart workload profiles** - Pre-configured templates for common startup architectures
 - **Export capabilities** - PDF summaries and CSV breakdowns for team discussions
@@ -19,7 +19,7 @@ A comprehensive AWS cost calculator specifically designed for startups. Unlike g
 - [x] Comprehensive service coverage (EC2, Lambda, Fargate, RDS, DynamoDB, S3, CloudFront, etc.)
 - [x] Real-time cost calculation
 - [x] Free Tier analysis (savings shown as their own line in the estimate)
-- [x] AWS Activate credits integration
+- [x] AWS credits (new-account Free Tier credits and AWS Activate)
 - [x] **Pricing Sources Tab** - Direct links to official AWS pricing pages for verification
 
 ### Advanced Features
@@ -149,7 +149,7 @@ vercel.json                   # Clean URLs for the Vercel deployment
 This calculator uses a **hybrid model** to stay accurate over time:
 
 1. **Baseline Pricing (Hardcoded)** - Fast calculations, no pricing API calls
-   - Last verified: December 2025
+   - Last verified: December 2026, against the AWS Price List files
    - Based on US East (N. Virginia) region
    - Allows instant estimates without API calls
 
@@ -166,16 +166,34 @@ This calculator uses a **hybrid model** to stay accurate over time:
 
 ### Data Sources
 All pricing is based on **US East (N. Virginia)** region:
-- EC2 On-Demand pricing (t3 family, rounded monthly figures)
+- EC2 On-Demand pricing (t3 family, Linux, hourly rate x 730 hours)
 - Lambda pricing (per request + compute)
 - Fargate pricing (per vCPU-hour and GB-hour)
-- RDS pricing (db.t3 instances, rounded monthly figures)
+- RDS pricing (db.t3 Single-AZ MySQL instances, hourly rate x 730 hours, plus gp3 storage)
 - DynamoDB on-demand pricing
 - S3 Standard storage pricing
 - CloudFront and standard data transfer pricing
 - Application Load Balancer, ElastiCache and SES pricing
 
 All results are estimates. The `PRICING` object in `index.html` lists every constant with its unit; hourly rates are converted with 730 hours per month.
+
+### Price Check, December 2026
+
+Each rate below was read from the AWS Price List files for US East (N. Virginia) (`https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/<service>/current/us-east-1/index.json`), as published in November and December 2026.
+
+| Service | Rate used |
+|---------|-----------|
+| EC2 t3, Linux, On-Demand | $0.0104 (micro) to $0.1664 (xlarge) per hour |
+| Lambda | $0.20 per million requests, $0.0000166667 per GB-second |
+| Fargate | $0.04048 per vCPU-hour, $0.004445 per GB-hour |
+| RDS MySQL db.t3, Single-AZ | $0.017 (micro) to $0.136 (large) per hour, gp3 storage $0.115 per GB-month |
+| DynamoDB on-demand | $0.625 per million writes, $0.125 per million reads, $0.25 per GB-month |
+| S3 Standard | $0.023 per GB-month |
+| CloudFront, United States | $0.085 per GB out |
+| Data transfer out to the internet | $0.09 per GB |
+| Application Load Balancer | $0.0225 per hour, $0.008 per LCU-hour |
+| ElastiCache cache.t3.small, Redis OSS | $0.034 per hour |
+| SES | $0.10 per 1,000 emails |
 
 ### Calculation Methodology
 
@@ -201,23 +219,23 @@ This accounts for:
 
 **2. Free Tier Logic**
 ```javascript
-// Example: EC2 free tier (750 t3.micro hours per month, about one instance running all month)
-if (showFreeTier && instanceSize === 't3_micro') {
-    const freeHours = Math.min(750, instances * 730);
-    saved.compute = monthlyCost * (freeHours / 730);
+// Example: Lambda always-free allowance (1,000,000 requests and 400,000 GB-seconds per month)
+if (showFreeTier) {
+    const freeRequests = Math.min(requests, 1000000);
+    const freeGbSeconds = Math.min(gbSeconds, 400000);
+    saved.compute = (freeRequests / 1000000) * 0.20 + freeGbSeconds * 0.0000166667;
 }
 ```
 
-Each allowance is applied once, to the service it belongs to, and can never exceed that service's cost:
+Only always-free allowances are applied. They do not expire, each is applied once to the service it belongs to, and none can exceed that service's cost:
 
 | Service | Allowance applied |
 |---------|-------------------|
-| EC2 | 750 t3.micro hours per month |
 | Lambda | 1,000,000 requests and 400,000 GB-seconds per month |
-| RDS | 750 db.t3.micro hours per month |
 | DynamoDB | First 25 GB of table storage |
-| S3 | First 5 GB of Standard storage |
 | CloudFront | First 1,000 GB of data transfer out per month |
+
+The 12-month offers (750 EC2 hours, 750 RDS hours, 5 GB of S3) are not applied, because AWS only gave them to accounts created before July 15, 2025. Accounts created since then receive up to $200 in Free Tier credits instead. That amount, like the AWS Activate amounts, can be picked in the credits selector, and the summary then shows the annual estimate after credits.
 
 The summary shows each category at list price, then one "Free Tier Savings" line, then the total. Amounts are rounded to cents per row, so the rows always add up to the total shown.
 
@@ -234,6 +252,7 @@ Serverless usage, storage, data transfer and other services cost the same in eve
 These live in the `ASSUMPTIONS` object and can be edited:
 - Lambda: 100 ms average duration at 128 MB
 - Fargate: 0.25 vCPU and 0.5 GB per task, running all month
+- RDS: one Single-AZ MySQL instance with 20 GB of gp3 storage
 - DynamoDB: 10 writes and 50 reads per user per month; 10% of the storage figure is also held in DynamoDB
 - Networking: one Application Load Balancer at 0.5 LCU on average, always on
 - Email: 0.5 emails per user per month via SES
@@ -365,7 +384,7 @@ Parameters:
 - `traffic`: Monthly traffic in GB (number)
 - `cdn`, `cache`, `monitoring`: true | false (CloudFront, ElastiCache, Enhanced Monitoring)
 - `freeTier`: true | false
-- `credits`: 0 | 1000 | 5000 | 25000 | 100000 (AWS Activate credits)
+- `credits`: 0 | 200 | 1000 | 5000 | 25000 | 100000 | 200000 (Free Tier or AWS Activate credits)
 
 Every parameter is optional. Missing values use the defaults of the selected workload profile; invalid or negative values are replaced with safe defaults.
 
@@ -445,7 +464,7 @@ MIT License - feel free to use, modify, and distribute.
 A: Maximum accessibility. No build process, nothing to install, works on any static host. Perfect for quick deployments and demonstrations.
 
 **Q: How accurate are the estimates?**
-A: Every figure is an estimate. Pricing is based on AWS rates for the US East (N. Virginia) region, last verified December 2025, with simplified usage assumptions. Real costs vary by region, usage patterns, and specific configurations. Always verify with AWS Pricing Calculator.
+A: Every figure is an estimate. Pricing is based on AWS rates for the US East (N. Virginia) region, last verified December 2026, with simplified usage assumptions. Real costs vary by region, usage patterns, and specific configurations. Always verify with AWS Pricing Calculator.
 
 **Q: Can I use this for production planning?**
 A: It's a good starting point, but for production, use AWS's official tools and consult with AWS Solutions Architects for complex deployments.

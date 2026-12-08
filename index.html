@@ -789,7 +789,8 @@
 
         // ==========================================
         // AWS PRICING DATA
-        // Last Verified: December 2025 (see PRICING_META below)
+        // Last Verified: December 2026 (see PRICING_META below)
+        // Source: AWS Price List files (https://pricing.us-east-1.amazonaws.com), On-Demand rates
         // Region: US East (N. Virginia)
         // ==========================================
         // To update pricing:
@@ -803,7 +804,7 @@
         // Single source for the region and date shown on the page
         const PRICING_META = {
             region: 'US East (N. Virginia)',
-            lastVerified: 'December 2025',
+            lastVerified: 'December 2026',
         };
 
         // Average hours in a month (8,760 / 12). Every hourly rate below uses this.
@@ -814,12 +815,12 @@
         const PRICING = {
             // Compute
             ec2: {
-                // USD per instance per month (On-Demand, rounded)
-                t3_micro: 7.5,
-                t3_small: 15,
-                t3_medium: 30,
-                t3_large: 60,
-                t3_xlarge: 120,
+                // USD per instance per month: On-Demand Linux hourly rate x 730 hours
+                t3_micro: 0.0104 * HOURS_PER_MONTH,
+                t3_small: 0.0208 * HOURS_PER_MONTH,
+                t3_medium: 0.0416 * HOURS_PER_MONTH,
+                t3_large: 0.0832 * HOURS_PER_MONTH,
+                t3_xlarge: 0.1664 * HOURS_PER_MONTH,
             },
             lambda: {
                 perMillionRequests: 0.20, // USD per 1,000,000 requests
@@ -841,27 +842,30 @@
             },
             // Database
             rds: {
-                // USD per instance per month (Single-AZ, rounded)
-                t3_micro: 15,
-                t3_small: 30,
-                t3_medium: 60,
-                t3_large: 120,
+                // USD per instance per month: On-Demand Single-AZ MySQL hourly rate x 730 hours
+                t3_micro: 0.017 * HOURS_PER_MONTH,
+                t3_small: 0.034 * HOURS_PER_MONTH,
+                t3_medium: 0.068 * HOURS_PER_MONTH,
+                t3_large: 0.136 * HOURS_PER_MONTH,
+            },
+            rds_storage: {
+                gp3_GB: 0.115, // USD per GB per month of General Purpose (gp3) database storage
             },
             dynamodb: {
-                write_per_million: 1.25, // USD per 1,000,000 on-demand write requests
-                read_per_million: 0.25, // USD per 1,000,000 on-demand read requests
+                write_per_million: 0.625, // USD per 1,000,000 on-demand write requests
+                read_per_million: 0.125, // USD per 1,000,000 on-demand read requests
                 storage_GB: 0.25, // USD per GB per month
             },
             elasticache: {
-                // USD per node per month (rounded)
-                t3_micro: 12, // reference only
-                t3_small: 24,
-                t3_medium: 48, // reference only
+                // USD per node per month: On-Demand Redis OSS hourly rate x 730 hours
+                t3_micro: 0.017 * HOURS_PER_MONTH, // reference only
+                t3_small: 0.034 * HOURS_PER_MONTH,
+                t3_medium: 0.068 * HOURS_PER_MONTH, // reference only
             },
             // Networking
             cloudfront: {
                 data_transfer_GB: 0.085, // USD per GB out to the internet
-                requests_per_10000: 0.0075, // reference only
+                requests_per_10000: 0.01, // HTTPS requests, reference only
             },
             data_transfer: {
                 out_GB: 0.09, // USD per GB out to the internet without CloudFront
@@ -895,18 +899,15 @@
             },
         };
 
-        // Free Tier Limits (per month)
+        // Always-free allowances (per month). They do not expire and apply to every account.
+        // The former 12-month offers (750 EC2 hours, 750 RDS hours, 5 GB of S3) were only for
+        // accounts created before July 15, 2025, so they are no longer applied. Accounts created
+        // since then receive up to $200 in Free Tier credits instead (see the credits selector).
         const FREE_TIER = {
-            ec2_hours: 750, // t2.micro/t3.micro hours per month
             lambda_requests: 1000000, // per month
             lambda_compute: 400000, // GB-seconds per month
-            s3_storage: 5, // GB
-            s3_requests: 20000, // GET requests (not applied)
-            rds_hours: 750, // db.t3.micro hours per month
-            dynamodb_storage: 25, // GB (the 25 WCU / 25 RCU allowance covers provisioned capacity only, so it is not applied to on-demand requests)
-            cloudfront_data: 1000, // GB per month (1 TB)
-            ses_emails: 62000, // per month (via EC2) (not applied)
-            cloudwatch_metrics: 10, // custom metrics (not applied)
+            dynamodb_storage: 25, // GB of table storage
+            cloudfront_data: 1000, // GB of data transfer out per month (1 TB)
             sns_requests: 1000000, // per month (not applied)
             sqs_requests: 1000000, // per month (not applied)
         };
@@ -917,6 +918,7 @@
             lambda_memory_gb: 0.128, // 128MB functions
             fargate_vcpu: 0.25, // per task
             fargate_memory_gb: 0.5, // per task
+            rds_storage_gb: 20, // gp3 storage attached to the database instance
             dynamodb_writes_per_user: 10, // per month
             dynamodb_reads_per_user: 50, // per month
             dynamodb_storage_share: 0.1, // 10% of the storage figure is also held in DynamoDB
@@ -1040,7 +1042,7 @@
 
         const COMPUTE_TYPES = ['ec2', 'lambda', 'fargate'];
         const DATABASE_TYPES = ['rds', 'dynamodb'];
-        const ACTIVATE_CREDIT_OPTIONS = [0, 1000, 5000, 25000, 100000];
+        const ACTIVATE_CREDIT_OPTIONS = [0, 200, 1000, 5000, 25000, 100000, 200000];
 
         // Accepted range for each numeric input
         const NUMBER_LIMITS = {
@@ -1102,12 +1104,6 @@
             if (config.compute_type === 'ec2') {
                 const monthlyCost = PRICING.ec2[config.compute_size];
                 gross.compute = monthlyCost * config.instances;
-
-                // Free tier: 750 t3.micro hours per month, which covers one instance running all month
-                if (showFreeTier && config.compute_size === 't3_micro') {
-                    const freeHours = Math.min(FREE_TIER.ec2_hours, config.instances * HOURS_PER_MONTH);
-                    saved.compute = monthlyCost * (freeHours / HOURS_PER_MONTH);
-                }
             } else if (config.compute_type === 'lambda') {
                 const requests = config.lambda_requests;
                 const requestCost = (requests / 1000000) * PRICING.lambda.perMillionRequests;
@@ -1131,14 +1127,9 @@
 
             // Database costs
             if (config.database_type === 'rds') {
-                const monthlyCost = PRICING.rds[config.database_size];
-                gross.database = monthlyCost;
-
-                // Free tier: 750 db.t3.micro hours per month, which covers the single instance
-                if (showFreeTier && config.database_size === 't3_micro') {
-                    const freeHours = Math.min(FREE_TIER.rds_hours, HOURS_PER_MONTH);
-                    saved.database = monthlyCost * (freeHours / HOURS_PER_MONTH);
-                }
+                // One Single-AZ instance plus its gp3 storage
+                gross.database = PRICING.rds[config.database_size]
+                    + ASSUMPTIONS.rds_storage_gb * PRICING.rds_storage.gp3_GB;
             } else if (config.database_type === 'dynamodb') {
                 // Simplified on-demand calculation
                 const writesPerMonth = config.monthly_users * ASSUMPTIONS.dynamodb_writes_per_user;
@@ -1154,11 +1145,8 @@
                 }
             }
 
-            // Storage costs (free tier: first 5 GB of S3 Standard)
+            // Storage costs (S3 Standard)
             gross.storage = config.storage_gb * PRICING.s3.standard_GB;
-            if (showFreeTier) {
-                saved.storage = Math.min(config.storage_gb, FREE_TIER.s3_storage) * PRICING.s3.standard_GB;
-            }
 
             // Networking costs
             if (config.cdn_enabled) {
@@ -1242,7 +1230,8 @@
             const config = sanitizeConfig(rawConfig);
             const base = costs.total;
             const ec2Cost = config.compute_type === 'ec2' ? costs.compute : 0;
-            const rdsCost = config.database_type === 'rds' ? costs.database : 0;
+            // Instance price only: database storage is not discounted by a reservation
+            const rdsCost = config.database_type === 'rds' ? PRICING.rds[config.database_size] : 0;
 
             const build = (name, eligible, discount, details) => {
                 const savingsCents = toCents(eligible * discount);
@@ -1333,7 +1322,7 @@
                 tips.push({
                     type: 'tip',
                     title: 'Free Tier Active',
-                    message: `You're saving ${formatUSD(costs.free_tier_savings)}/month with AWS Free Tier. This benefit lasts 12 months from signup.`,
+                    message: `You're saving ${formatUSD(costs.free_tier_savings)}/month with the always-free allowances of the AWS Free Tier. They do not expire.`,
                 });
             }
 
@@ -1341,8 +1330,8 @@
             if (awsActivateCredits > 0 && costs.annual <= awsActivateCredits) {
                 tips.push({
                     type: 'tip',
-                    title: 'AWS Activate Program',
-                    message: `With ${formatUSD(awsActivateCredits)} in AWS Activate credits, your estimated annual cost (${formatUSD(costs.annual)}) would be fully covered!`,
+                    title: 'AWS Credits',
+                    message: `With ${formatUSD(awsActivateCredits)} in AWS credits, your estimated annual cost (${formatUSD(costs.annual)}) would be fully covered!`,
                 });
             }
 
@@ -1566,7 +1555,7 @@
                             <strong>Pricing Data:</strong> {PRICING_META.region} | Last Verified: <strong>{PRICING_META.lastVerified}</strong>
                             <br/>
                             <span style={{fontSize: '0.8rem', marginTop: '0.25rem', display: 'inline-block'}}>
-                                Estimates ±10-15% of actual costs | <a href="#pricing-sources" onClick={() => setActiveTab('pricing')} style={{color: 'var(--accent-cyan)', textDecoration: 'underline'}}>View Current AWS Prices</a>
+                                Estimates only | <a href="#pricing-sources" onClick={() => setActiveTab('pricing')} style={{color: 'var(--accent-cyan)', textDecoration: 'underline'}}>View Current AWS Prices</a>
                             </span>
                         </div>
                     </header>
@@ -1875,10 +1864,10 @@
                                             />
                                             <span className="slider"></span>
                                         </label>
-                                        <label htmlFor="free-tier">Apply AWS Free Tier (12 months)</label>
+                                        <label htmlFor="free-tier">Apply AWS Free Tier (always-free allowances)</label>
                                     </div>
                                     <div className="form-group">
-                                        <label htmlFor="activate-credits">AWS Activate Credits ($)</label>
+                                        <label htmlFor="activate-credits">AWS Credits ($)</label>
                                         <select
                                             id="activate-credits"
                                             className="form-control"
@@ -1886,10 +1875,12 @@
                                             onChange={(e) => setAwsActivateCredits(parseInt(e.target.value, 10) || 0)}
                                         >
                                             <option value="0">None</option>
-                                            <option value="1000">$1,000 (Portfolio)</option>
-                                            <option value="5000">$5,000 (Bootstrap)</option>
-                                            <option value="25000">$25,000 (Ascend)</option>
-                                            <option value="100000">$100,000 (Scale)</option>
+                                            <option value="200">$200 (Free Tier credits, new accounts)</option>
+                                            <option value="1000">$1,000 (Activate Founders)</option>
+                                            <option value="5000">$5,000 (Activate Founders, upper limit)</option>
+                                            <option value="25000">$25,000 (Activate Portfolio)</option>
+                                            <option value="100000">$100,000 (Activate Portfolio)</option>
+                                            <option value="200000">$200,000 (Activate Portfolio, upper limit)</option>
                                         </select>
                                     </div>
                                 </div>
@@ -1910,7 +1901,7 @@
                                     <div className="cost-row">
                                         <span className="cost-label">
                                             Free Tier Savings
-                                            <span className="badge badge-free">12 MONTHS</span>
+                                            <span className="badge badge-free">ALWAYS FREE</span>
                                         </span>
                                         <span className="cost-value" style={{color: 'var(--accent-emerald)'}}>
                                             {formatUSD(-costs.free_tier_savings)}
@@ -1933,7 +1924,7 @@
                                     {awsActivateCredits > 0 && (
                                         <div className="cost-row" style={{marginTop: '1rem', paddingTop: '1rem', borderTop: '1px solid var(--border-color)'}}>
                                             <span className="cost-label">
-                                                With AWS Activate Credits
+                                                With AWS Credits
                                                 <span className="badge badge-savings">{formatUSD(awsActivateCredits).replace('.00', '')}</span>
                                             </span>
                                             <span className="cost-value" style={{color: 'var(--accent-emerald)'}}>
@@ -2120,7 +2111,7 @@
                                     <br/>
                                     If you're viewing this in the future, prices may have changed. Click the links below to check current AWS pricing.
                                     <br/>
-                                    AWS typically updates pricing quarterly and when launching new instance types.
+                                    AWS changes prices and adds instance types from time to time.
                                 </p>
                             </div>
 
@@ -2271,8 +2262,8 @@
                                         </a>
                                     </h4>
                                     <p style={{fontSize: '0.85rem', color: 'var(--text-secondary)', margin: 0}}>
-                                        Complete details on AWS Free Tier offerings. 750 hours of EC2, 1M Lambda requests, 
-                                        5GB S3 storage, and more - all free for 12 months.
+                                        Details of the AWS Free Tier. Accounts created since July 15, 2025 receive up to $200 in credits.
+                                        Always-free allowances, such as 1M Lambda requests per month, apply to every account.
                                     </p>
                                 </div>
                             </div>
@@ -2308,13 +2299,13 @@
                             }}>
                                 <strong style={{color: 'var(--text-primary)'}}>How Often Does AWS Change Prices?</strong>
                                 <br/>
-                                • <strong>Price Decreases:</strong> AWS has historically decreased prices 70+ times since launch
+                                • <strong>Price Changes:</strong> List prices can change at any time, and this page does not update itself
                                 <br/>
-                                • <strong>New Instance Types:</strong> Introduced quarterly, often with better price-performance
+                                • <strong>New Instance Types:</strong> Newer generations often give better price-performance
                                 <br/>
                                 • <strong>Regional Differences:</strong> New regions may have different pricing
                                 <br/>
-                                • <strong>Recommendation:</strong> Check pricing quarterly or when planning major deployments
+                                • <strong>Recommendation:</strong> Check current prices before committing to a budget
                             </div>
                         </div>
                     )}
@@ -2375,12 +2366,12 @@
                             
                             <div style={{marginBottom: '0.5rem'}}>
                                 <strong style={{color: 'var(--accent-emerald)'}}>✓ Included:</strong> Compute, storage, data transfer basics,
-                                one Application Load Balancer, monitoring, transactional email, Free Tier benefits, standard configurations
+                                one Application Load Balancer, 20 GB of database storage with RDS, monitoring, transactional email, always-free Free Tier allowances, standard configurations
                             </div>
                             
                             <div style={{marginBottom: '0.5rem'}}>
-                                <strong style={{color: 'var(--accent-amber)'}}>⚡ Estimate Accuracy:</strong> ±10-15% for typical startup 
-                                workloads. Physics-informed scaling model accounts for economies of scale.
+                                <strong style={{color: 'var(--accent-amber)'}}>⚡ Estimate Accuracy:</strong> Figures are list-price estimates built on the
+                                usage assumptions shown, not a quote. The scaling model assumes economies of scale.
                             </div>
                             
                             <div style={{marginBottom: '0.5rem'}}>

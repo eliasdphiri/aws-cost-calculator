@@ -1,5 +1,31 @@
 # AWS Cost Calculator - Changelog
 
+## Version 1.4 - 2026-12-08
+
+### Pricing Verification Release
+
+**Problem Solved:** Some hardcoded rates no longer matched AWS, and the Free Tier logic still applied 12-month offers that AWS stopped giving to new accounts in July 2025.
+
+**Solution:** Every rate used in the estimate was checked against the AWS Price List files for US East (N. Virginia) and corrected where it differed. The Free Tier now applies always-free allowances only.
+
+### Fixed
+- **DynamoDB** - On-demand requests were priced at twice the current rate. Now $0.625 per million writes and $0.125 per million reads
+- **RDS** - Instance prices were about 20% above the MySQL Single-AZ list price. They are now the hourly rate multiplied by 730 hours, and 20 GB of gp3 storage ($0.115 per GB-month) is added to the database cost
+- **EC2 and ElastiCache** - Rounded monthly figures replaced by the hourly rate multiplied by 730 hours
+- **Free Tier** - The 750 EC2 hours, 750 RDS hours and 5 GB of S3 are no longer applied, because those 12-month offers were only for accounts created before July 15, 2025. Lambda, DynamoDB storage and CloudFront allowances stay, labelled as always free
+- **Reserved Scenarios** - The RDS discount applies to the instance price only, not to database storage
+- **Credits** - The tier names shown beside the AWS Activate amounts did not match the programme. The selector now lists the $200 Free Tier credits for new accounts, Activate Founders and Activate Portfolio amounts
+
+### Changed
+- **Accuracy Wording** - The "±10-15%" claim was removed. The page now says the figures are list-price estimates built on the usage assumptions shown
+- **Pricing Notes** - Statements about how often AWS changes prices were replaced with advice to check current prices before committing to a budget
+- **Documentation** - README lists every rate used and where it was checked
+
+### Unchanged After Checking
+- Lambda, Fargate, S3, CloudFront, data transfer out, Application Load Balancer and SES rates already matched the price lists
+
+---
+
 ## Version 1.3 - 2026-12-08
 
 ### Correctness and Robustness Release
@@ -196,6 +222,7 @@ Found outdated pricing? Want to add a feature?
 
 | Version | Date | Key Changes |
 |---------|------|-------------|
+| 1.4 | 2026-12-08 | Rates checked against the AWS Price List files, DynamoDB and RDS corrected, Free Tier limited to always-free allowances |
 | 1.3 | 2026-12-08 | Calculation, free tier, input validation and share link fixes |
 | 1.2 | Dec 2025 | Added Pricing Sources tab and verification links |
 | 1.1 | Dec 2025 | Added pricing transparency features |
